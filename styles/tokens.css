@@ -1,0 +1,64 @@
+/* Design Tokens — Light & Dark Monochrome Baseline */
+:root {
+  --bg: #FFFFFF;
+  --surface: #FFFFFF;
+  --hover-bg: #F7F7F5;
+  --gutter: 4px;
+  --ink: #0A0A0A;
+  --ink-muted: #727272;
+  --ink-faint: #6B6B67;
+  --line: #E2E2DE;
+  --frame: #D8D8D4;
+  --frame-strong: #0A0A0A;
+  --tile-light: #F7F7F5;
+  --tile-dark: #0A0A0A;
+  --nav-bg: rgba(255, 255, 255, 0.92);
+  --font-sans: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Helvetica Neue', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --nav-h: 42px;
+  --drawer-w: 450px;
+}
+
+html[data-theme="dark"] {
+  --bg: #0A0A0A;
+  --surface: #0A0A0A;
+  --hover-bg: #141414;
+  --ink: #EFEFED;
+  --ink-muted: #848482;
+  --ink-faint: #8A8A86;
+  --line: #222220;
+  --frame: #2A2A28;
+  --frame-strong: #EFEFED;
+  --tile-light: #141414;
+  --tile-dark: #EFEFED;
+  --nav-bg: rgba(10, 10, 10, 0.92);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+:focus-visible {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

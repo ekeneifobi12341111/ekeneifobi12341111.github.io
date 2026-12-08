@@ -1,0 +1,1 @@
+{"name":"dia-tts-index","private":true,"type":"module","scripts":{"dev":"npx serve -l 5173 .","server":"node server/star_sync_example.mjs"}}
