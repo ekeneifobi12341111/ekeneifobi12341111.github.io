@@ -5,20 +5,18 @@ import { stepSpring, createVelocityTracker } from '../utils/spring.js';
 
 const DIM_SHORT = { topic: '按题材', voice: '按声线', source: '按博主' };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const WAVE_COUNT = 56;
-const ROTATE_FACTOR = 0.038;
+const WAVE_COUNT = 64;
+const ROTATE_FACTOR = 0.028;
 
-function fmtSec(ms, ratio) {
+// Unified leading-zero 1-decimal timestamp formatter (e.g., 00.0s / 08.7s)
+function fmtSec(ms, ratio = 1) {
   const sec = ((ms / 1000) * clamp(ratio, 0, 1)).toFixed(1);
   return `${sec.padStart(4, '0')}s`;
 }
 
 /**
  * Acoustic Synesthesia — maps F0 (70..340Hz) and vocal dynamics (0..100)
- * to a refined, low-saturation Apple Music ambient color temperature:
- *   Warm deep baritone (70-130Hz)  -> Champagne Amber / Warm Terracotta (28..44deg)
- *   Mid narrative (135-205Hz)      -> Neutral Sapphire / Slate Blue (204..224deg)
- *   Bright soprano (210-340Hz)     -> Cool Crystalline Indigo / Violet (232..268deg)
+ * to a refined, low-saturation ambient color temperature.
  */
 function computeAcousticAura(item) {
   const f0 = clamp(item?.f0 ?? 160, 70, 340);
@@ -46,7 +44,7 @@ function buildLyricsHtml(text) {
   return parts.map((seg, i) => `<span class="ly-seg" data-ly-idx="${i}">${seg}</span>`).join('');
 }
 
-// Precompute 56-bar normalized amplitudes once per item
+// Precompute 64-bar normalized amplitudes once per item
 const waveProfileCache = new WeakMap();
 function getWaveProfile(item) {
   let profile = waveProfileCache.get(item);
@@ -70,8 +68,8 @@ function getWaveProfile(item) {
 
 function measureCanvas(canvas) {
   const rect = canvas.getBoundingClientRect();
-  const cssW = Math.max(120, rect.width || 300);
-  const cssH = Math.max(40, rect.height || 58);
+  const cssW = Math.max(120, rect.width || 360);
+  const cssH = Math.max(36, rect.height || 44);
   const dpr = window.devicePixelRatio || 1;
   const w = Math.round(cssW * dpr);
   const h = Math.round(cssH * dpr);
@@ -94,8 +92,8 @@ function fillPill(ctx, x, y, w, h) {
   }
 }
 
-// Apple Voice Memos Rounded-Pill Waveform (single source of truth for playback progress & scrub)
-function drawWaveCanvas(canvas, item, progress = 0, bins = null, level = 0) {
+// Precision Scrubbable Waveform: #1D1D1F played fill, rgba(0,0,0,0.14) unplayed, 1.5px hover cursor
+function drawWaveCanvas(canvas, item, progress = 0, bins = null, level = 0, hoverRatio = null) {
   if (!canvas || !item) return;
   const dim = canvas._dim || measureCanvas(canvas);
   const { w, h, dpr } = dim;
@@ -106,16 +104,16 @@ function drawWaveCanvas(canvas, item, progress = 0, bins = null, level = 0) {
 
   const dark = document.documentElement.getAttribute('data-theme') === 'dark';
   const step = w / WAVE_COUNT;
-  const barW = Math.max(2 * dpr, step * 0.52);
+  const barW = Math.max(2 * dpr, step * 0.48);
   const barOffset = (step - barW) * 0.5;
   const midY = h * 0.5;
   const playedIdx = progress > 0 ? Math.floor(progress * WAVE_COUNT) : -1;
   const profile = getWaveProfile(item);
   const hasBins = Boolean(bins && bins.length > 0 && progress > 0);
 
-  const unplayedColor = dark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(29, 29, 31, 0.13)';
-  const playedColor = dark ? '#0A84FF' : '#007AFF';
-  const activeTipColor = dark ? '#5AC8FA' : '#389BFF';
+  const unplayedColor = dark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(0, 0, 0, 0.14)';
+  const playedColor = dark ? '#F5F5F7' : '#1D1D1F';
+  const activeTipColor = dark ? '#FFFFFF' : '#000000';
 
   ctx.fillStyle = unplayedColor;
   for (let i = playedIdx + 1; i < WAVE_COUNT; i++) {
@@ -155,10 +153,53 @@ function drawWaveCanvas(canvas, item, progress = 0, bins = null, level = 0) {
   }
 
   if (progress > 0) {
-    const px = clamp(w * progress, 0, w - 2 * dpr);
+    const px = clamp(w * progress, 0, w - 1.5 * dpr);
     ctx.fillStyle = playedColor;
-    fillPill(ctx, px, 2 * dpr, 2 * dpr, h - 4 * dpr);
+    fillPill(ctx, px, 2 * dpr, 1.5 * dpr, h - 4 * dpr);
   }
+
+  // Precision 1.5px vertical hover cursor (Voice Memos / Logic Pro feel)
+  if (hoverRatio !== null) {
+    const hx = clamp(w * hoverRatio, 0, w - 1.5 * dpr);
+    ctx.fillStyle = dark ? 'rgba(245, 245, 247, 0.65)' : 'rgba(29, 29, 31, 0.55)';
+    ctx.fillRect(hx, 0, 1.5 * dpr, h);
+  }
+}
+
+// Launch Warm Amber star particle flying from like trigger to top-right ★ counter
+function launchStarParticle(sourceEl) {
+  if (prefersReducedMotion()) return;
+  const target = document.getElementById('filterStarred');
+  if (!target) return;
+  const sRect = sourceEl?.getBoundingClientRect?.();
+  const tRect = target.getBoundingClientRect();
+  const startX = sRect ? sRect.left + sRect.width * 0.5 : window.innerWidth * 0.5;
+  const startY = sRect ? sRect.top + sRect.height * 0.5 : window.innerHeight * 0.6;
+  const endX = tRect.left + tRect.width * 0.5;
+  const endY = tRect.top + tRect.height * 0.5;
+
+  const p = document.createElement('span');
+  p.className = 'star-fly-particle';
+  p.textContent = '★';
+  p.style.left = `${startX}px`;
+  p.style.top = `${startY}px`;
+  document.body.appendChild(p);
+
+  const dx = endX - startX;
+  const dy = endY - startY;
+  const anim = p.animate([
+    { transform: 'translate(-50%, -50%) scale(0.7)', opacity: 1 },
+    { transform: `translate(calc(-50% + ${(dx * 0.55).toFixed(1)}px), calc(-50% + ${(dy * 0.35 - 48).toFixed(1)}px)) scale(1.25)`, opacity: 0.95, offset: 0.55 },
+    { transform: `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px)) scale(0.6)`, opacity: 0 }
+  ], { duration: 520, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
+
+  anim.onfinish = () => {
+    p.remove();
+    target.classList.remove('star-pop');
+    void target.offsetWidth;
+    target.classList.add('star-pop');
+    setTimeout(() => target.classList.remove('star-pop'), 340);
+  };
 }
 
 export function createSwipeDeck(store, callbacks) {
@@ -168,7 +209,6 @@ export function createSwipeDeck(store, callbacks) {
   const btnUndo = document.getElementById('btnDeckUndo');
   const btnPass = document.getElementById('btnDeckPass');
   const btnLike = document.getElementById('btnDeckLike');
-  const btnSim  = document.getElementById('btnDeckSimilar');
 
   let loopTimer = null;
   let lastProgress = 0;
@@ -184,7 +224,7 @@ export function createSwipeDeck(store, callbacks) {
           const cv = entry.target;
           measureCanvas(cv);
           const item = cv._item;
-          if (item) drawWaveCanvas(cv, item, state.playingId === item.id ? lastProgress : 0);
+          if (item) drawWaveCanvas(cv, item, state.playingId === item.id ? lastProgress : 0, null, 0, cv._hoverRatio ?? null);
         }
       })
     : null;
@@ -246,24 +286,20 @@ export function createSwipeDeck(store, callbacks) {
   }
 
   function resetDockFeedback() {
-    [btnLike, btnPass, btnSim].forEach((b) => {
+    [btnLike, btnPass].forEach((b) => {
       if (b) { b.style.transform = ''; b.classList.remove('is-lit'); }
     });
     if (deckStage) deckStage.removeAttribute('data-glow');
   }
 
-  function updateDockFeedback(likeRatio, passRatio, simRatio = 0) {
+  function updateDockFeedback(likeRatio, passRatio) {
     if (btnLike) {
       btnLike.classList.toggle('is-lit', likeRatio > 0.08);
-      btnLike.style.transform = likeRatio > 0.02 ? `translate3d(0,0,0) scale(${(1 + 0.1 * likeRatio).toFixed(3)})` : '';
+      btnLike.style.transform = likeRatio > 0.02 ? `translate3d(0,0,0) scale(${(1 + 0.08 * likeRatio).toFixed(3)})` : '';
     }
     if (btnPass) {
       btnPass.classList.toggle('is-lit', passRatio > 0.08);
-      btnPass.style.transform = passRatio > 0.02 ? `translate3d(0,0,0) scale(${(1 + 0.1 * passRatio).toFixed(3)})` : '';
-    }
-    if (btnSim) {
-      btnSim.classList.toggle('is-lit', simRatio > 0.08);
-      btnSim.style.transform = simRatio > 0.02 ? `translate3d(0,0,0) scale(${(1 + 0.1 * simRatio).toFixed(3)})` : '';
+      btnPass.style.transform = passRatio > 0.02 ? `translate3d(0,0,0) scale(${(1 + 0.08 * passRatio).toFixed(3)})` : '';
     }
   }
 
@@ -317,11 +353,20 @@ export function createSwipeDeck(store, callbacks) {
     const sc = state.starSync.starCounts[item.id] || 0;
     const awaiting = depth === 0 && !state.audioUnlocked && !isPlaying;
     const studioBadge = item.dnsmos >= 4.0 ? '<span class="sc-lossless-badge" title="高音质母带级 (DNSMOS ≥ 4.0)">Studio</span>' : '';
+    const durFormatted = fmtSec(item.duration_ms, 1);
+    const idxNum = (state.deckCursor + depth + 1).toLocaleString();
+    const totalNum = state.filteredCount.toLocaleString();
+
+    // Cleanly separate speaker attribution from style tags (avoid mixed middle-dot ambiguity)
+    const styleParts = [
+      `<button class="sc-style-tag" type="button" data-deck-filter="emotion" data-val="${item.emotion}" title="只看此情绪">${item.emotion}</button>`,
+      `<span class="sc-style-tag">${item.voiceName}</span>`,
+      item.suffix ? `<span class="sc-style-tag">${item.suffix}</span>` : ''
+    ].filter(Boolean).join('<span class="sc-style-sep">/</span>');
 
     card.innerHTML = `
       <div class="sc-header">
         <div class="sc-identity">
-          <span class="sc-live-led"></span>
           <div class="sc-title">${item.title}</div>
         </div>
         <div class="sc-header-right">
@@ -344,13 +389,12 @@ export function createSwipeDeck(store, callbacks) {
       <div class="swipe-stamp stamp-sim">↑ 相似 16 条</div>
 
       <div class="sc-lyrics-stage">
-        <div class="sc-meta-line">
-          <button class="sc-meta-link" type="button" data-deck-filter="creator" data-val="${item.sourceEntity}" title="只看此来源">${item.sourceEntity}</button>
-          <span class="sc-meta-dot">·</span>
-          <button class="sc-meta-link" type="button" data-deck-filter="emotion" data-val="${item.emotion}" title="只看此情绪">${item.emotion}</button>
-          <span class="sc-meta-dot">·</span>
-          <span>${item.voiceName}</span>
-          ${item.suffix ? `<span class="sc-meta-dot">·</span><span>${item.suffix}</span>` : ''}
+        <div class="sc-meta-row">
+          <button class="sc-creator-pill" type="button" data-deck-filter="creator" data-val="${item.sourceEntity}" title="只看此来源">
+            <i class="sc-creator-swatch" aria-hidden="true"></i>
+            <span>${item.sourceEntity}</span>
+          </button>
+          <div class="sc-style-list">${styleParts}</div>
         </div>
         <div class="sc-prompt">${buildLyricsHtml(item.prompt_text)}</div>
         <div class="sc-unlock-tip ${awaiting ? '' : 'hidden'}">轻点卡片或按空格开启试听</div>
@@ -362,20 +406,22 @@ export function createSwipeDeck(store, callbacks) {
             <span class="sc-play-halo" aria-hidden="true"></span>
             <span class="sc-play-icon">${isPlaying ? STOP_SVG : PLAY_SVG}</span>
           </button>
-          <div class="sc-wave-wrap" title="拖动或点击波形调整播放位置">
-            <canvas class="sc-wave-canvas"></canvas>
-            <div class="sc-wave-ticks">
-              <span class="sc-tick-cur">00.0s</span>
-              <span>${item.duration_str}</span>
+          <div class="sc-wave-col">
+            <div class="sc-wave-wrap" title="滑动预览并点击跳转播放位置">
+              <canvas class="sc-wave-canvas"></canvas>
+              <div class="sc-scrub-tip">00.0s / ${durFormatted}</div>
             </div>
-            <div class="sc-scrub-tip">00.0s / ${item.duration_str}</div>
+            <div class="sc-wave-ticks tabular">
+              <span class="sc-tick-cur">00.0s</span>
+              <span>${durFormatted}</span>
+            </div>
           </div>
         </div>
         <div class="sc-sub-actions">
-          <span class="tabular">${item.sourceCategory}${isStarred ? ` · ★${sc}` : ''} · ${state.deckCursor + depth + 1}/${state.filteredCount}</span>
+          <span class="sc-counter tabular">${item.sourceCategory}${isStarred ? ` · ★ ${sc}` : ''} · ${idxNum}<span class="sc-slash">/</span>${totalNum}</span>
           <div class="sc-sub-links">
             <button type="button" data-deck-action="copy">复制台词</button>
-            <button type="button" data-deck-action="cluster">${dimText}相似 16</button>
+            <button type="button" data-deck-action="cluster">${dimText}相似 16 →</button>
           </div>
         </div>
       </div>
@@ -383,9 +429,11 @@ export function createSwipeDeck(store, callbacks) {
 
     const canvas = card.querySelector('.sc-wave-canvas');
     canvas._item = item;
+    canvas._hoverRatio = null;
     card._refs = {
       id: item.id,
       item,
+      durFormatted,
       playBtn: card.querySelector('.sc-center-play'),
       playIcon: card.querySelector('.sc-play-icon'),
       playHalo: card.querySelector('.sc-play-halo'),
@@ -436,7 +484,7 @@ export function createSwipeDeck(store, callbacks) {
     deckStack.innerHTML = '<div class="swipe-card depth-0" style="align-items:center;justify-content:center;cursor:default;"><div style="font-size:14px;color:var(--ink-muted);">已浏览完当前筛选池全部声音</div></div>';
   }
 
-  // Momentum-conserving fly-out: continuous angular velocity & gentle ballistic carry
+  // Momentum-conserving fly-out with continuous angular velocity
   function animateFlyOut(card, startX, startY, startRot, vxPxPerSec, vyPxPerSec, grabSign) {
     if (!card || prefersReducedMotion()) {
       cleanupCard(card);
@@ -446,8 +494,7 @@ export function createSwipeDeck(store, callbacks) {
 
     let x = startX, y = startY, rot = startRot;
     let vx = vxPxPerSec, vy = vyPxPerSec;
-    // Continuous angular velocity matching d(x * ROTATE_FACTOR * grabSign)/dt at release
-    let omega = clamp(vx * ROTATE_FACTOR * grabSign, -160, 160);
+    let omega = clamp(vx * ROTATE_FACTOR * grabSign, -120, 120);
     let opacity = 1;
     let lastT = performance.now();
     const token = {};
@@ -459,12 +506,11 @@ export function createSwipeDeck(store, callbacks) {
       lastT = now;
 
       const dir = vx >= 0 ? 1 : -1;
-      // Smooth ballistic carry instead of sudden violent impulse
       vx += dir * 680 * dt;
       vy += 320 * dt;
       x += vx * dt;
       y += vy * dt;
-      rot = clamp(rot + omega * dt, -28, 28);
+      rot = clamp(rot + omega * dt, -18, 18);
       omega *= Math.max(0.9, 1 - 1.2 * dt);
       opacity = Math.max(0, 1 - Math.max(0, Math.abs(x) - 180) / 380);
 
@@ -482,7 +528,7 @@ export function createSwipeDeck(store, callbacks) {
     requestAnimationFrame(step);
   }
 
-  // Interruptible spring-based stack promotion (replaces non-interruptible CSS 340ms transition)
+  // Interruptible spring-based 3-layer stack promotion (depth-1: 10px/0.96/0.72, depth-2: 20px/0.92/0.40)
   function promoteStackInPlace(dragProgress = 0) {
     cancelPromoteSpring();
     const p = clamp(dragProgress, 0, 1);
@@ -523,8 +569,8 @@ export function createSwipeDeck(store, callbacks) {
     }
 
     const s1 = next1 ? {
-      y: next1._promo?.y ?? 16 * (1 - p),
-      scale: next1._promo?.scale ?? (0.95 + 0.05 * p),
+      y: next1._promo?.y ?? 10 * (1 - p),
+      scale: next1._promo?.scale ?? (0.96 + 0.04 * p),
       opacity: next1._promo?.opacity ?? (0.72 + 0.28 * p),
       vy: next1._promo?.vy ?? 0,
       vScale: next1._promo?.vScale ?? 0,
@@ -532,9 +578,9 @@ export function createSwipeDeck(store, callbacks) {
     } : null;
 
     const s2 = next2 ? {
-      y: next2._promo?.y ?? (30 - 14 * p),
-      scale: next2._promo?.scale ?? (0.90 + 0.05 * p),
-      opacity: next2._promo?.opacity ?? (0.36 + 0.36 * p),
+      y: next2._promo?.y ?? (20 - 10 * p),
+      scale: next2._promo?.scale ?? (0.92 + 0.04 * p),
+      opacity: next2._promo?.opacity ?? (0.40 + 0.32 * p),
       vy: next2._promo?.vy ?? 0,
       vScale: next2._promo?.vScale ?? 0,
       vOp: 0
@@ -547,9 +593,9 @@ export function createSwipeDeck(store, callbacks) {
       let settled = true;
 
       if (next1 && s1 && next1.parentNode === deckStack) {
-        [s1.y, s1.vy] = stepSpring(s1.y, s1.vy, 0, dt, 380, 30);
-        [s1.scale, s1.vScale] = stepSpring(s1.scale, s1.vScale, 1, dt, 380, 30);
-        [s1.opacity, s1.vOp] = stepSpring(s1.opacity, s1.vOp, 1, dt, 380, 32);
+        [s1.y, s1.vy] = stepSpring(s1.y, s1.vy, 0, dt, 320, 30);
+        [s1.scale, s1.vScale] = stepSpring(s1.scale, s1.vScale, 1, dt, 320, 30);
+        [s1.opacity, s1.vOp] = stepSpring(s1.opacity, s1.vOp, 1, dt, 320, 30);
         next1._promo = s1;
         next1.style.transform = `translate3d(0, ${s1.y.toFixed(2)}px, 0) scale(${s1.scale.toFixed(4)})`;
         next1.style.opacity = clamp(s1.opacity, 0, 1).toFixed(3);
@@ -557,13 +603,13 @@ export function createSwipeDeck(store, callbacks) {
       }
 
       if (next2 && s2 && next2.parentNode === deckStack) {
-        [s2.y, s2.vy] = stepSpring(s2.y, s2.vy, 16, dt, 340, 28);
-        [s2.scale, s2.vScale] = stepSpring(s2.scale, s2.vScale, 0.95, dt, 340, 28);
-        [s2.opacity, s2.vOp] = stepSpring(s2.opacity, s2.vOp, 0.72, dt, 340, 30);
+        [s2.y, s2.vy] = stepSpring(s2.y, s2.vy, 10, dt, 320, 30);
+        [s2.scale, s2.vScale] = stepSpring(s2.scale, s2.vScale, 0.96, dt, 320, 30);
+        [s2.opacity, s2.vOp] = stepSpring(s2.opacity, s2.vOp, 0.72, dt, 320, 30);
         next2._promo = s2;
         next2.style.transform = `translate3d(0, ${s2.y.toFixed(2)}px, 0) scale(${s2.scale.toFixed(4)})`;
         next2.style.opacity = clamp(s2.opacity, 0, 1).toFixed(3);
-        if (Math.abs(s2.y - 16) > 0.2 || Math.abs(0.95 - s2.scale) > 0.001 || Math.abs(s2.vy) > 1.5) settled = false;
+        if (Math.abs(s2.y - 10) > 0.2 || Math.abs(0.96 - s2.scale) > 0.001 || Math.abs(s2.vy) > 1.5) settled = false;
       }
 
       if (settled) {
@@ -593,7 +639,10 @@ export function createSwipeDeck(store, callbacks) {
 
     if (direction === 'like') {
       foley.like();
-      if (!prevStarred) state.starSync.toggle(item);
+      if (!prevStarred) {
+        state.starSync.toggle(item);
+        launchStarParticle(physics?.fromGesture ? topCard : btnLike);
+      }
     } else {
       if (!physics?.autoRadio) foley.skip();
     }
@@ -626,7 +675,7 @@ export function createSwipeDeck(store, callbacks) {
       const dx = physics?.dx ?? 0;
       const dy = physics?.dy ?? 0;
       const grabSign = physics?.grabSign ?? 1;
-      const rot = dx * ROTATE_FACTOR * grabSign;
+      const rot = clamp(dx * ROTATE_FACTOR * grabSign, -5, 5);
       const minVx = direction === 'like' ? 1280 : -1280;
       const rawVx = (physics?.vx ?? 0) * 1000;
       const vx = direction === 'like' ? Math.max(minVx, rawVx) : Math.min(minVx, rawVx);
@@ -685,21 +734,21 @@ export function createSwipeDeck(store, callbacks) {
 
     if (!prefersReducedMotion()) {
       let x = last.action === 'like' ? 420 : -420;
-      let y = -22;
+      let y = -18;
       let vx = 0, vy = 0;
       let opacity = 0.25;
       restored.style.transition = 'none';
-      restored.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${(x * ROTATE_FACTOR).toFixed(2)}deg)`;
+      restored.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${clamp(x * ROTATE_FACTOR, -6, 6).toFixed(2)}deg)`;
       restored.style.opacity = String(opacity);
       let lastT = performance.now();
 
       const flyIn = (now) => {
         const dt = Math.min(0.032, Math.max(0.001, (now - lastT) / 1000));
         lastT = now;
-        [x, vx] = stepSpring(x, vx, 0, dt, 340, 27);
-        [y, vy] = stepSpring(y, vy, 0, dt, 340, 27);
+        [x, vx] = stepSpring(x, vx, 0, dt, 320, 30);
+        [y, vy] = stepSpring(y, vy, 0, dt, 320, 30);
         opacity = Math.min(1, opacity + dt * 6.5);
-        restored.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${(x * ROTATE_FACTOR).toFixed(2)}deg)`;
+        restored.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${clamp(x * ROTATE_FACTOR, -6, 6).toFixed(2)}deg)`;
         restored.style.opacity = opacity.toFixed(3);
         if (Math.abs(x) < 0.35 && Math.abs(y) < 0.35 && Math.abs(vx) < 2 && Math.abs(vy) < 2) {
           restored.style.transform = '';
@@ -734,7 +783,7 @@ export function createSwipeDeck(store, callbacks) {
     deckStack.querySelectorAll('.swipe-card').forEach((card) => {
       const r = card._refs;
       if (r?.waveCanvas && r?.item) {
-        drawWaveCanvas(r.waveCanvas, r.item, state.playingId === r.id ? lastProgress : 0);
+        drawWaveCanvas(r.waveCanvas, r.item, state.playingId === r.id ? lastProgress : 0, null, 0, r.waveCanvas._hoverRatio ?? null);
       }
     });
   }
@@ -752,22 +801,42 @@ export function createSwipeDeck(store, callbacks) {
     let cachedNext1 = null, cachedNext2 = null;
     let cachedWaveRect = null;
 
-    const previewScrubUI = (clientX) => {
+    const previewScrubUI = (clientX, isDragScrub = true) => {
       if (!r.waveCanvas) return;
       const rect = cachedWaveRect || r.waveCanvas.getBoundingClientRect();
-      scrubRatio = clamp((clientX - rect.left) / Math.max(1, rect.width), 0, 0.98);
-      const timeText = fmtSec(item.duration_ms, scrubRatio);
-      if (r.tickCur && r.lastTickStr !== timeText) {
+      const ratio = clamp((clientX - rect.left) / Math.max(1, rect.width), 0, 0.98);
+      if (isDragScrub) scrubRatio = ratio;
+      r.waveCanvas._hoverRatio = ratio;
+      const timeText = fmtSec(item.duration_ms, ratio);
+      if (isDragScrub && r.tickCur && r.lastTickStr !== timeText) {
         r.tickCur.textContent = timeText;
         r.lastTickStr = timeText;
       }
       if (r.scrubTip) {
-        r.scrubTip.textContent = `${timeText} / ${item.duration_str}`;
-        r.scrubTip.style.left = `${(scrubRatio * 100).toFixed(1)}%`;
+        r.scrubTip.textContent = `${timeText} / ${r.durFormatted}`;
+        r.scrubTip.style.left = `${(ratio * 100).toFixed(1)}%`;
       }
-      drawWaveCanvas(r.waveCanvas, item, scrubRatio);
-      syncLyricsProgress(r, scrubRatio, true);
+      const baseProg = isDragScrub ? ratio : (state.playingId === item.id ? lastProgress : 0);
+      drawWaveCanvas(r.waveCanvas, item, baseProg, null, 0, ratio);
+      if (isDragScrub) syncLyricsProgress(r, ratio, true);
     };
+
+    // Hover precision cursor on waveform (desktop Voice Memos / Logic Pro feel)
+    if (r.waveWrap) {
+      r.waveWrap.addEventListener('pointermove', (e) => {
+        if (scrubbing || dragging || e.pointerType === 'touch') return;
+        r.waveWrap.classList.add('is-hovering');
+        previewScrubUI(e.clientX, false);
+      });
+      r.waveWrap.addEventListener('pointerleave', () => {
+        if (scrubbing) return;
+        r.waveWrap.classList.remove('is-hovering');
+        if (r.waveCanvas) {
+          r.waveCanvas._hoverRatio = null;
+          drawWaveCanvas(r.waveCanvas, item, state.playingId === item.id ? lastProgress : 0);
+        }
+      });
+    }
 
     const renderDragFrame = () => {
       dragRaf = null;
@@ -775,7 +844,8 @@ export function createSwipeDeck(store, callbacks) {
       dx = targetDx;
       dy = targetDy;
 
-      card.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) rotate(${(dx * ROTATE_FACTOR * grabSign).toFixed(2)}deg)`;
+      const rot = clamp(dx * ROTATE_FACTOR * grabSign, -5, 5);
+      card.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) rotate(${rot.toFixed(2)}deg)`;
 
       const threshX = window.innerWidth <= 640 ? 64 : 88;
       const threshY = window.innerWidth <= 640 ? 64 : 84;
@@ -786,7 +856,7 @@ export function createSwipeDeck(store, callbacks) {
       r.likeStamp.style.opacity = likeRatio.toFixed(3);
       r.passStamp.style.opacity = passRatio.toFixed(3);
       r.simStamp.style.opacity  = simRatio.toFixed(3);
-      updateDockFeedback(likeRatio, passRatio, simRatio);
+      updateDockFeedback(likeRatio, passRatio);
 
       const nextDetent = likeRatio >= 1 ? 'like' : passRatio >= 1 ? 'pass' : simRatio >= 1 ? 'sim' : null;
       if (nextDetent !== crossedDetent) {
@@ -803,17 +873,17 @@ export function createSwipeDeck(store, callbacks) {
         }
       }
 
-      // Continuous gesture-driven depth interpolation for underlying cards
+      // Continuous gesture-driven depth interpolation for 3-layer stack
       const p = Math.min(1, Math.hypot(dx, Math.min(0, dy)) / threshX);
       if (cachedNext1) {
-        const y1 = 16 * (1 - p), sc1 = 0.95 + 0.05 * p, op1 = 0.72 + 0.28 * p;
+        const y1 = 10 * (1 - p), sc1 = 0.96 + 0.04 * p, op1 = 0.72 + 0.28 * p;
         cachedNext1._promo = { y: y1, scale: sc1, opacity: op1, vy: 0, vScale: 0 };
         cachedNext1.style.transition = 'none';
         cachedNext1.style.transform = `translate3d(0, ${y1.toFixed(2)}px, 0) scale(${sc1.toFixed(4)})`;
         cachedNext1.style.opacity = op1.toFixed(3);
       }
       if (cachedNext2) {
-        const y2 = 30 - 14 * p, sc2 = 0.90 + 0.05 * p, op2 = 0.36 + 0.36 * p;
+        const y2 = 20 - 10 * p, sc2 = 0.92 + 0.04 * p, op2 = 0.40 + 0.32 * p;
         cachedNext2._promo = { y: y2, scale: sc2, opacity: op2, vy: 0, vScale: 0 };
         cachedNext2.style.transition = 'none';
         cachedNext2.style.transform = `translate3d(0, ${y2.toFixed(2)}px, 0) scale(${sc2.toFixed(4)})`;
@@ -847,18 +917,19 @@ export function createSwipeDeck(store, callbacks) {
       const tick = (now) => {
         const dt = Math.min(0.032, Math.max(0.001, (now - lastT) / 1000));
         lastT = now;
-        [curX, vx] = stepSpring(curX, vx, 0, dt, 420, 28);
-        [curY, vy] = stepSpring(curY, vy, 0, dt, 420, 28);
+        [curX, vx] = stepSpring(curX, vx, 0, dt, 320, 30);
+        [curY, vy] = stepSpring(curY, vy, 0, dt, 320, 30);
 
-        card.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) rotate(${(curX * ROTATE_FACTOR * grabSign).toFixed(2)}deg)`;
+        const rot = clamp(curX * ROTATE_FACTOR * grabSign, -5, 5);
+        card.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
         const p = Math.min(1, Math.hypot(curX, Math.min(0, curY)) / threshX);
         if (n1) {
-          n1.style.transform = `translate3d(0, ${(16 * (1 - p)).toFixed(2)}px, 0) scale(${(0.95 + 0.05 * p).toFixed(4)})`;
+          n1.style.transform = `translate3d(0, ${(10 * (1 - p)).toFixed(2)}px, 0) scale(${(0.96 + 0.04 * p).toFixed(4)})`;
           n1.style.opacity = (0.72 + 0.28 * p).toFixed(3);
         }
         if (n2) {
-          n2.style.transform = `translate3d(0, ${(30 - 14 * p).toFixed(2)}px, 0) scale(${(0.90 + 0.05 * p).toFixed(4)})`;
-          n2.style.opacity = (0.36 + 0.36 * p).toFixed(3);
+          n2.style.transform = `translate3d(0, ${(20 - 10 * p).toFixed(2)}px, 0) scale(${(0.92 + 0.04 * p).toFixed(4)})`;
+          n2.style.opacity = (0.40 + 0.32 * p).toFixed(3);
         }
 
         if (Math.abs(curX) < 0.3 && Math.abs(curY) < 0.3 && Math.abs(vx) < 2 && Math.abs(vy) < 2) {
@@ -875,7 +946,6 @@ export function createSwipeDeck(store, callbacks) {
 
     card.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
-      // Direct Manipulation: center .sc-prompt is draggable; only explicit controls opt out
       if (e.target.closest('[data-deck-filter]') || e.target.closest('[data-deck-action]') || e.target.closest('[data-spec-popover]')) return;
       audioEngine.ensureContext();
       cancelActiveSpring();
@@ -886,12 +956,11 @@ export function createSwipeDeck(store, callbacks) {
         scrubbing = true;
         cachedWaveRect = r.waveCanvas.getBoundingClientRect();
         r.waveWrap?.classList.add('is-scrubbing');
-        previewScrubUI(e.clientX);
+        previewScrubUI(e.clientX, true);
         try { card.setPointerCapture(e.pointerId); } catch (_) {}
         return;
       }
 
-      // If interrupting a mid-promotion spring, settle opacity/scale cleanly at pickup
       card.style.opacity = '1';
       card._promo = null;
 
@@ -909,7 +978,7 @@ export function createSwipeDeck(store, callbacks) {
     });
 
     card.addEventListener('pointermove', (e) => {
-      if (scrubbing) { previewScrubUI(e.clientX); return; }
+      if (scrubbing) { previewScrubUI(e.clientX, true); return; }
       if (!dragging) return;
       const rawDx = e.clientX - startX;
       const rawDy = e.clientY - startY;
@@ -934,7 +1003,6 @@ export function createSwipeDeck(store, callbacks) {
       if (!dragging) return;
       dragging = false;
       if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = null; }
-      // Sync final frame displacement before threshold check so fast 1-2 frame flicks never drop dx/dy
       dx = targetDx;
       dy = targetDy;
       card.classList.remove('is-dragging');
@@ -1066,9 +1134,9 @@ export function createSwipeDeck(store, callbacks) {
 
     if (r.playHalo) {
       if (active) {
-        const s = (1 + level * 0.45).toFixed(3);
+        const s = (1 + level * 0.4).toFixed(3);
         r.playHalo.style.transform = `scale(${s})`;
-        r.playHalo.style.opacity = (0.22 + level * 0.5).toFixed(3);
+        r.playHalo.style.opacity = (0.18 + level * 0.42).toFixed(3);
       } else if (r.lastProgress !== 0) {
         r.playHalo.style.transform = 'scale(1)';
         r.playHalo.style.opacity = '0';
@@ -1090,17 +1158,13 @@ export function createSwipeDeck(store, callbacks) {
     syncLyricsProgress(r, p, active);
 
     if (r.waveCanvas) {
-      drawWaveCanvas(r.waveCanvas, r.item, p, active ? bins : null, active ? level : 0);
+      drawWaveCanvas(r.waveCanvas, r.item, p, active ? bins : null, active ? level : 0, r.waveCanvas._hoverRatio ?? null);
     }
   }
 
   btnUndo?.addEventListener('click', undoSwipe);
   btnPass?.addEventListener('click', () => commitSwipe('pass'));
   btnLike?.addEventListener('click', () => commitSwipe('like'));
-  btnSim?.addEventListener('click', () => {
-    const cur = getDeckItem(0);
-    if (cur) { foley.detent(); callbacks.onOpenSimilar(cur.id); }
-  });
 
   return {
     render, playTopCard, commitSwipe, undoSwipe, syncAudio, redrawWaves,

@@ -15,56 +15,70 @@
 </head>
 <body>
   <header class="topbar" role="banner">
-    <div class="nav-left">
-      <div class="brand" id="btnResetAll" title="重置全部筛选并返回顶部"><i class="brand-dot" aria-hidden="true"></i>DIA<span>Audio</span></div>
-      <span class="nav-count" id="statMatched">10,000</span>
-    </div>
-
-    <div class="nav-center">
-      <div class="seg-control" id="segControl" role="tablist" aria-label="视图模式">
-        <span class="seg-thumb" id="segThumb" aria-hidden="true"></span>
-        <button id="viewSwipe" class="seg-item active" type="button" role="tab" aria-selected="true">划卡</button>
-        <button id="viewGrid" class="seg-item" type="button" role="tab" aria-selected="false">索引</button>
-        <button id="viewAtlas" class="seg-item" type="button" role="tab" aria-selected="false">星图</button>
+    <div class="topbar-inner">
+      <div class="nav-left">
+        <div class="brand" id="btnResetAll" title="重置全部筛选并返回顶部">
+          <svg class="brand-glyph" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="2" y="5.5" width="2.2" height="5" rx="1.1" fill="currentColor" opacity="0.55"/>
+            <rect x="6.9" y="2.5" width="2.2" height="11" rx="1.1" fill="currentColor"/>
+            <rect x="11.8" y="4.5" width="2.2" height="7" rx="1.1" fill="currentColor" opacity="0.72"/>
+          </svg>
+          DIA<span>Audio</span>
+        </div>
+        <span class="nav-count" id="statMatched">10,000</span>
       </div>
-    </div>
 
-    <div class="nav-right">
-      <button id="btnOpenCmd" class="cmd-trigger" type="button" title="搜索声音、台词或执行命令 (⌘K / /)" aria-label="搜索声音">
-        <svg class="cmd-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <span class="cmd-label" id="cmdTriggerLabel">搜索声音</span>
-        <kbd>⌘K</kbd>
-      </button>
-      <button id="btnToggleFilter" class="tb-btn" type="button" aria-expanded="false">筛选</button>
-      <button id="filterStarred" class="tb-btn star-tb" type="button" aria-pressed="false" title="查看星标音频（移动端 2+ 条可拉起 A/B 对比）">
-        <span class="sig-star">★</span> <span id="statStarCount" class="tabular">0</span>
-      </button>
-      <div class="prefs-wrap">
-        <button id="btnPrefs" class="tb-icon-btn" type="button" aria-expanded="false" title="播放偏好设置与导出" aria-label="偏好设置">⚙</button>
-        <div class="prefs-popover" id="prefsPopover">
-          <div class="pref-row">
-            <span>自动连播（电台模式）</span>
-            <button id="toggleRadio" class="pref-switch" type="button" aria-pressed="false">关</button>
-          </div>
-          <div class="pref-row">
-            <span>索引悬停试听（550ms）</span>
-            <button id="toggleHoverPlay" class="pref-switch" type="button" aria-pressed="false">关</button>
-          </div>
-          <div class="pref-row">
-            <span>表冠微触拟音</span>
-            <button id="toggleFoley" class="pref-switch active" type="button" aria-pressed="true">开</button>
-          </div>
-          <div class="pref-row">
-            <span>全局音量</span>
-            <input id="volSlider" class="vol-slider" type="range" min="0" max="1" step="0.02" value="0.75" aria-label="音量" />
-          </div>
-          <div class="pref-row pref-actions">
-            <button id="btnExportTtsZip" class="dia-bracket" type="button" title="打包 .webm/.wav 与 CosyVoice/F5-TTS/Fish-Speech 清单">导出 TTS 包 (.zip)</button>
-            <button id="btnExportStars" class="dia-bracket" type="button">推理 JSON</button>
+      <div class="nav-center">
+        <div class="seg-control" id="segControl" role="tablist" aria-label="视图模式">
+          <span class="seg-thumb" id="segThumb" aria-hidden="true"></span>
+          <button id="viewSwipe" class="seg-item active" type="button" role="tab" aria-selected="true">划卡</button>
+          <button id="viewGrid" class="seg-item" type="button" role="tab" aria-selected="false">索引</button>
+          <button id="viewAtlas" class="seg-item" type="button" role="tab" aria-selected="false">星图</button>
+        </div>
+      </div>
+
+      <div class="nav-right">
+        <button id="btnOpenCmd" class="cmd-trigger" type="button" title="搜索声音、台词或执行命令 (⌘K / /)" aria-label="搜索声音">
+          <svg class="cmd-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span class="cmd-label" id="cmdTriggerLabel">搜索声音</span>
+          <kbd>⌘K</kbd>
+        </button>
+        <button id="btnToggleFilter" class="tb-btn ghost" type="button" aria-expanded="false">筛选</button>
+        <button id="filterStarred" class="tb-btn ghost star-tb" type="button" aria-pressed="false" title="查看星标音频（移动端 2+ 条可拉起 A/B 对比）">
+          <span class="sig-star">★</span> <span id="statStarCount" class="tabular">0</span>
+        </button>
+        <div class="prefs-wrap">
+          <button id="btnPrefs" class="tb-icon-btn ghost" type="button" aria-expanded="false" title="播放偏好设置与导出" aria-label="偏好设置">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <div class="prefs-popover" id="prefsPopover">
+            <div class="pref-row">
+              <span>深色外观</span>
+              <button id="btnTheme" class="pref-switch" type="button" aria-pressed="false" title="切换明暗主题">关</button>
+            </div>
+            <div class="pref-row">
+              <span>自动连播（电台模式）</span>
+              <button id="toggleRadio" class="pref-switch" type="button" aria-pressed="false">关</button>
+            </div>
+            <div class="pref-row">
+              <span>索引悬停试听（550ms）</span>
+              <button id="toggleHoverPlay" class="pref-switch" type="button" aria-pressed="false">关</button>
+            </div>
+            <div class="pref-row">
+              <span>表冠微触拟音</span>
+              <button id="toggleFoley" class="pref-switch active" type="button" aria-pressed="true">开</button>
+            </div>
+            <div class="pref-row">
+              <span>全局音量</span>
+              <input id="volSlider" class="vol-slider" type="range" min="0" max="1" step="0.02" value="0.75" aria-label="音量" />
+            </div>
+            <div class="pref-row pref-actions">
+              <button id="btnExportTtsZip" class="dia-bracket" type="button" title="打包 .webm/.wav 与 CosyVoice/F5-TTS/Fish-Speech 清单">导出 TTS 包 (.zip)</button>
+              <button id="btnExportStars" class="dia-bracket" type="button">推理 JSON</button>
+            </div>
           </div>
         </div>
       </div>
-      <button id="btnTheme" class="tb-icon-btn" type="button" title="切换明暗主题" aria-label="切换明暗主题">◐</button>
     </div>
   </header>
 
@@ -162,17 +176,24 @@
           <span class="undo-badge" id="statUndoCount"></span>
         </button>
         <button id="btnDeckPass" class="ind-key lg k-pass" type="button" title="左滑跳过 (←)" aria-label="跳过">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           <span class="ind-label">跳过</span>
         </button>
         <button id="btnDeckLike" class="ind-key lg k-like" type="button" title="右滑贴星 (→)" aria-label="喜欢贴星">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="12,2 15.1,8.3 22,9.3 17,14.1 18.2,21 12,17.7 5.8,21 7,14.1 2,9.3 8.9,8.3"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="12,2 15.1,8.3 22,9.3 17,14.1 18.2,21 12,17.7 5.8,21 7,14.1 2,9.3 8.9,8.3"/></svg>
           <span class="ind-label">贴星</span>
         </button>
-        <button id="btnDeckSimilar" class="ind-key sm k-sim" type="button" title="展开相似 16 条 (↑)" aria-label="相似16条">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-          <span class="ind-label">相似 16</span>
-        </button>
+      </div>
+      <div class="deck-kbd-hints" aria-hidden="true">
+        <span><kbd>Space</kbd> 播放</span>
+        <i class="kbd-sep">·</i>
+        <span><kbd>←</kbd> 跳过</span>
+        <i class="kbd-sep">·</i>
+        <span><kbd>→</kbd> 贴星</span>
+        <i class="kbd-sep">·</i>
+        <span><kbd>Z</kbd> 撤回</span>
+        <i class="kbd-sep">·</i>
+        <span><kbd>↑</kbd> 相似</span>
       </div>
     </section>
 

@@ -18,6 +18,14 @@ const F0_MIN_BOUND = 70;
 const F0_MAX_BOUND = 340;
 const F0_BINS = 36;
 
+function pulseKeyFeedback(el) {
+  if (!el || el.disabled) return;
+  el.classList.remove('is-key-pressed');
+  void el.offsetWidth;
+  el.classList.add('is-key-pressed');
+  setTimeout(() => el.classList.remove('is-key-pressed'), 180);
+}
+
 async function bootstrap() {
   const dataset = await loadAudioDataset();
   audioEngine.setDatasetMode(dataset.mode);
@@ -532,12 +540,13 @@ async function bootstrap() {
     } finally { btn.textContent = '导出 TTS 包 (.zip)'; }
   });
 
-  // Theme toggle with smooth View Transitions API
+  // Theme toggle (now tucked inside Preferences Popover as a switch)
   const btnTheme = document.getElementById('btnTheme');
   const syncThemeBtn = () => {
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    btnTheme.title = isDark ? '切换为亮色主题' : '切换为暗色主题';
     btnTheme.classList.toggle('active', isDark);
+    btnTheme.setAttribute('aria-pressed', String(isDark));
+    btnTheme.textContent = isDark ? '开' : '关';
   };
   const applyTheme = (next) => {
     document.documentElement.setAttribute('data-theme', next);
@@ -580,7 +589,12 @@ async function bootstrap() {
   document.getElementById('btnResetAll').addEventListener('click', resetAllFilters);
   document.getElementById('btnClearFilters').addEventListener('click', resetAllFilters);
 
-  const syncStarCountEl = () => { document.getElementById('statStarCount').textContent = String(starSync.myStarred.size); abTray.render(); };
+  const syncStarCountEl = () => {
+    const count = starSync.myStarred.size;
+    document.getElementById('statStarCount').textContent = count.toLocaleString();
+    filterStarredBtn.classList.toggle('has-stars', count > 0);
+    abTray.render();
+  };
   syncStarCountEl();
   starSync.subscribe(({ changedId }) => {
     syncStarCountEl();
@@ -652,6 +666,10 @@ async function bootstrap() {
   window.addEventListener('pointerdown', unlock, { once: true, passive: true });
   window.addEventListener('keydown', unlock, { once: true, passive: true });
 
+  const btnDeckLike = document.getElementById('btnDeckLike');
+  const btnDeckPass = document.getElementById('btnDeckPass');
+  const btnDeckUndo = document.getElementById('btnDeckUndo');
+
   window.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
       e.preventDefault();
@@ -675,17 +693,28 @@ async function bootstrap() {
     }
 
     if (state.viewMode === 'swipe') {
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { e.preventDefault(); deck.commitSwipe('like'); }
-      else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { e.preventDefault(); deck.commitSwipe('pass'); }
-      else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        e.preventDefault();
+        pulseKeyFeedback(btnDeckLike);
+        deck.commitSwipe('like');
+      } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        e.preventDefault();
+        pulseKeyFeedback(btnDeckPass);
+        deck.commitSwipe('pass');
+      } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
         e.preventDefault();
         const cur = deck.getDeckItem(0);
         if (cur) lockDetail(cur.id);
-      } else if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); deck.undoSwipe(); }
-      else if (e.key === ' ') {
+      } else if (e.key === 'z' || e.key === 'Z') {
+        e.preventDefault();
+        pulseKeyFeedback(btnDeckUndo);
+        deck.undoSwipe();
+      } else if (e.key === ' ') {
         e.preventDefault();
         const cur = deck.getDeckItem(0);
         if (!cur) return;
+        const playBtn = deckStage?.querySelector('.swipe-card.depth-0 .sc-center-play');
+        pulseKeyFeedback(playBtn);
         if (state.playingId === cur.id) { deck.setManualPause(true); state.playSource = null; audioEngine.stop(); }
         else deck.playTopCard(0);
       }
