@@ -44,6 +44,7 @@ async function bootstrap() {
 
   let cluster, drawer, deck, abTray, cmdPalette, atlas;
   let searchTimer = null;
+  let sliderRaf = null;
 
   function setPrefsOpen(open) {
     prefsPopover?.classList.toggle('open', open);
@@ -188,7 +189,7 @@ async function bootstrap() {
     requestAnimationFrame(() => {
       grid.computeMetrics();
       if (state.viewMode === 'grid') grid.render(false);
-    if (state.viewMode === 'atlas') atlas.resize();
+      if (state.viewMode === 'atlas') atlas.resize();
     });
     if (open && focusSearch) setTimeout(() => searchInput.focus(), 20);
   }
@@ -220,20 +221,22 @@ async function bootstrap() {
       return;
     }
     activeChipsEl.innerHTML = '';
+    const frag = document.createDocumentFragment();
     chips.forEach((c) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'filter-chip';
       btn.textContent = `${c.label} ×`;
       btn.addEventListener('click', () => { c.clear(); refreshFiltered(false); });
-      activeChipsEl.appendChild(btn);
+      frag.appendChild(btn);
     });
     const resetChip = document.createElement('button');
     resetChip.type = 'button';
     resetChip.className = 'dia-bracket';
     resetChip.textContent = '[ 清空 ]';
     resetChip.addEventListener('click', resetAllFilters);
-    activeChipsEl.appendChild(resetChip);
+    frag.appendChild(resetChip);
+    activeChipsEl.appendChild(frag);
     activeChipsEl.classList.add('visible');
   }
 
@@ -259,6 +262,15 @@ async function bootstrap() {
     } else {
       atlas.render();
     }
+  }
+
+  // Coalesce high-frequency slider input into a single animation frame (120fps buttery)
+  function scheduleSliderRefresh() {
+    if (sliderRaf) return;
+    sliderRaf = requestAnimationFrame(() => {
+      sliderRaf = null;
+      refreshFiltered(false);
+    });
   }
 
   const creatorSel = document.getElementById('filterCreator');
@@ -290,7 +302,7 @@ async function bootstrap() {
     cluster.dismiss(true);
     if (state.viewMode === 'swipe') deck.render();
     else if (state.viewMode === 'grid') grid.render(true);
-    else atlas.scheduleDraw();
+    else atlas.scheduleDraw(false);
     if (state.mode === 'LOCKED_DETAIL' && state.lockedAnchorId !== null) drawer.renderContent(state.lockedAnchorId);
   }
   Object.entries(dimBtns).forEach(([k, b]) => b.addEventListener('click', () => setDimension(k)));
@@ -311,7 +323,8 @@ async function bootstrap() {
   wireSelect('filterCreator', 'creator');
   wireSelect('filterEmotion', 'emotion');
   wireSelect('filterYear', 'year');
-  // TypedArray Acoustic Sliders (zero debounce: < 0.3ms for 10,000 items!)
+
+  // TypedArray Acoustic Sliders (rAF-coalesced: < 0.3ms for 10,000 items!)
   const sF0Min = document.getElementById('sliderF0Min');
   const sF0Max = document.getElementById('sliderF0Max');
   const sDyn = document.getElementById('sliderDynMin');
@@ -339,11 +352,11 @@ async function bootstrap() {
       b.classList.toggle('active', on);
     });
   }
-  sF0Min?.addEventListener('input', () => { state.f0Min = Math.min(Number(sF0Min.value), state.f0Max - 10); syncAcousticUI(); refreshFiltered(false); });
-  sF0Max?.addEventListener('input', () => { state.f0Max = Math.max(Number(sF0Max.value), state.f0Min + 10); syncAcousticUI(); refreshFiltered(false); });
-  sDyn?.addEventListener('input', () => { state.dynMin = Number(sDyn.value); syncAcousticUI(); refreshFiltered(false); });
-  sCr?.addEventListener('input', () => { state.crMin = Number(sCr.value); syncAcousticUI(); refreshFiltered(false); });
-  sMos?.addEventListener('input', () => { state.mosMin = Number(sMos.value); syncAcousticUI(); refreshFiltered(false); });
+  sF0Min?.addEventListener('input', () => { state.f0Min = Math.min(Number(sF0Min.value), state.f0Max - 10); syncAcousticUI(); scheduleSliderRefresh(); });
+  sF0Max?.addEventListener('input', () => { state.f0Max = Math.max(Number(sF0Max.value), state.f0Min + 10); syncAcousticUI(); scheduleSliderRefresh(); });
+  sDyn?.addEventListener('input', () => { state.dynMin = Number(sDyn.value); syncAcousticUI(); scheduleSliderRefresh(); });
+  sCr?.addEventListener('input', () => { state.crMin = Number(sCr.value); syncAcousticUI(); scheduleSliderRefresh(); });
+  sMos?.addEventListener('input', () => { state.mosMin = Number(sMos.value); syncAcousticUI(); scheduleSliderRefresh(); });
   document.querySelectorAll('[data-f0-preset]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const p = btn.dataset.f0Preset;
@@ -354,7 +367,6 @@ async function bootstrap() {
       refreshFiltered(false);
     });
   });
-
 
   searchInput.addEventListener('input', () => {
     state.search = searchInput.value;
@@ -380,7 +392,6 @@ async function bootstrap() {
   wireToggle('filterUnbound', 'unboundOnly');
   wireToggle('filterCC', 'ccOnly');
 
-  // Starred button: on mobile with >=2 stars, opens A/B Bottom Sheet; otherwise toggles star filter
   const filterStarredBtn = document.getElementById('filterStarred');
   filterStarredBtn.addEventListener('click', () => {
     if (window.innerWidth <= 640 && starSync.myStarred.size >= 2) {
@@ -445,7 +456,7 @@ async function bootstrap() {
     } finally { btn.textContent = '[ 导出 TTS 包 (.zip) ]'; }
   });
 
-  // Theme toggle (icon stays compact ◐)
+  // Theme toggle
   const btnTheme = document.getElementById('btnTheme');
   const syncThemeBtn = () => {
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
@@ -456,7 +467,7 @@ async function bootstrap() {
     const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
     syncThemeBtn();
-    if (state.viewMode === 'atlas') atlas.scheduleDraw();
+    if (state.viewMode === 'atlas') atlas.scheduleDraw(true);
     try { localStorage.setItem('dia_tts_theme', next); } catch (_) {}
   });
   try { const saved = localStorage.getItem('dia_tts_theme'); if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved); } catch (_) {}
@@ -491,14 +502,15 @@ async function bootstrap() {
       cluster.syncId(changedId);
       drawer.syncStar(changedId);
     }
-    if (state.viewMode === 'atlas') atlas.scheduleDraw();
+    if (state.viewMode === 'atlas') atlas.scheduleDraw(true);
     if (state.starredOnly) refreshFiltered(true);
   });
 
-  // Audio subscriber -> Floating Mini Transport Bar + A/B Tray + Grid/Cluster/Deck/Drawer
+  // Audio subscriber -> Floating Mini Transport Bar + A/B Tray + Grid/Cluster/Deck/Drawer/Atlas
   const miniTransport = document.getElementById('miniTransport');
   const statPlayingTitle = document.getElementById('statPlayingTitle');
   const mtTime = document.getElementById('mtTime');
+  let lastMtTimeStr = '00.0s';
 
   audioEngine.subscribe((tel) => {
     const prev = state.playingId;
@@ -513,24 +525,29 @@ async function bootstrap() {
       } else {
         state.playSource = null;
         miniTransport?.classList.remove('visible');
-        if (mtTime) mtTime.textContent = '00.0s';
+        if (mtTime && lastMtTimeStr !== '00.0s') {
+          mtTime.textContent = '00.0s';
+          lastMtTimeStr = '00.0s';
+        }
       }
       abTray.render();
     }
     if (tel.playingId !== null) {
-      const pct = `${(tel.progress * 100).toFixed(1)}%`;
-      grid.updateProgress(tel.playingId, pct);
-      cluster.updateProgress(tel.playingId, pct);
+      grid.updateProgress(tel.playingId, tel.progress);
+      cluster.updateProgress(tel.playingId, tel.progress);
       const it = dataset.items[tel.playingId];
       if (mtTime && it) {
-        const sec = ((it.duration_ms / 1000) * tel.progress).toFixed(1).padStart(4, '0');
-        mtTime.textContent = `${sec}s`;
+        const nextStr = `${((it.duration_ms / 1000) * tel.progress).toFixed(1).padStart(4, '0')}s`;
+        if (nextStr !== lastMtTimeStr) {
+          mtTime.textContent = nextStr;
+          lastMtTimeStr = nextStr;
+        }
       }
     }
     abTray.syncProgress(tel.playingId, tel.progress);
     deck.syncAudio(tel);
     drawer.syncAudio(tel);
-    if (state.viewMode === 'atlas') atlas.scheduleDraw();
+    atlas.syncAudio(tel);
   });
 
   // Unlock AudioContext on first gesture & clear pulse ring
@@ -590,11 +607,16 @@ async function bootstrap() {
     }
   });
 
+  let resizeRaf = null;
   window.addEventListener('resize', () => {
-    cluster.dismiss(true);
-    grid.computeMetrics();
-    if (state.viewMode === 'grid') grid.render(false);
-    if (state.viewMode === 'atlas') atlas.resize();
+    if (resizeRaf) return;
+    resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = null;
+      cluster.dismiss(true);
+      grid.computeMetrics();
+      if (state.viewMode === 'grid') grid.render(false);
+      if (state.viewMode === 'atlas') atlas.resize();
+    });
   });
 
   document.body.dataset.view = 'swipe';

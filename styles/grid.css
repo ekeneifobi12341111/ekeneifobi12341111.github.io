@@ -2,6 +2,8 @@
 .viewport {
   position: absolute; inset: 0;
   overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   background: var(--bg); padding: var(--gutter);
   will-change: scroll-position;
 }
@@ -16,6 +18,7 @@
   border: 1px solid var(--frame); border-radius: 3px;
   display: flex; flex-direction: row; align-items: stretch;
   cursor: pointer; overflow: hidden; contain: strict;
+  backface-visibility: hidden;
   transition: background-color 110ms ease, color 110ms ease, border-color 110ms ease;
 }
 .tile:hover, .tile:focus-visible { background: var(--hover-bg); border-color: var(--frame-strong); outline: none; }
@@ -28,6 +31,7 @@
   background: transparent; color: inherit;
   display: flex; align-items: center; justify-content: center;
   cursor: pointer; padding: 0;
+  transition: background-color 100ms ease, color 100ms ease;
 }
 .tile-play-btn:hover { background: var(--tile-dark); color: var(--bg); }
 .tile.is-playing .tile-play-btn { color: var(--sig-orange); }
@@ -70,12 +74,20 @@
   display: flex; align-items: center; justify-content: center; gap: 2px;
   font-family: var(--font-mono); font-size: 10px;
   cursor: pointer; padding: 0;
+  transition: color 120ms ease, border-left-color 120ms ease, transform 120ms ease;
 }
 .tile-star-btn:hover { color: var(--sig-amber); border-left-color: var(--line); }
+.tile-star-btn:active { transform: scale(0.9); }
 .tile-star-btn.is-starred { color: var(--sig-amber); }
 .tile-star-btn svg { width: 14px; height: 14px; display: block; }
 
-.tile-progress { position: absolute; left: 0; bottom: 0; height: 2px; width: 0%; background: var(--sig-orange); z-index: 3; pointer-events: none; }
+/* GPU-Composited scaleX Progress Bar (zero layout thrash!) */
+.tile-progress {
+  position: absolute; left: 0; bottom: 0; height: 2px; width: 100%;
+  background: var(--sig-orange); z-index: 3; pointer-events: none;
+  transform-origin: left center; transform: scaleX(0); will-change: transform;
+}
+
 .tile.is-dwelling::after, .cluster-tile.is-dwelling::after {
   content: ''; position: absolute; inset: 0;
   background: linear-gradient(90deg, rgba(255, 77, 0, 0.08), rgba(255, 77, 0, 0.16));
@@ -109,6 +121,7 @@
   display: flex; flex-direction: row; align-items: stretch;
   cursor: pointer; pointer-events: auto; overflow: hidden;
   contain: strict; will-change: transform, opacity;
+  backface-visibility: hidden;
 }
 .cluster-tile.is-anchor, .cluster-tile.is-playing { background: var(--tile-dark) !important; color: var(--bg) !important; z-index: 8; }
 .cluster-hop-btn { background: none; border: none; color: inherit; font-family: var(--font-mono); font-size: 10px; cursor: pointer; padding: 0; opacity: 0.82; white-space: nowrap; flex-shrink: 0; }

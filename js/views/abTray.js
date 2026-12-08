@@ -11,6 +11,7 @@ export function createAbTray(store) {
   const cycleBtn = document.getElementById('abCycleBtn');
   let open = false;
   let blindCycle = false;
+  const progRefs = new Map();
 
   function getCandidates() {
     return Array.from(state.starSync.myStarred).slice(-4).reverse();
@@ -32,6 +33,8 @@ export function createAbTray(store) {
 
     if (!open) return;
     listEl.innerHTML = '';
+    progRefs.clear();
+    const frag = document.createDocumentFragment();
     ids.forEach((id, idx) => {
       const item = state.dataset.items[id];
       const active = state.playingId === id;
@@ -49,8 +52,10 @@ export function createAbTray(store) {
         <button class="d-btn tool" type="button" data-ab="remove" title="移出星标">✕</button>
         <div class="ab-prog"></div>
       `;
-      listEl.appendChild(row);
+      progRefs.set(id, row.querySelector('.ab-prog'));
+      frag.appendChild(row);
     });
+    listEl.appendChild(frag);
   }
 
   function setOpen(next) {
@@ -126,12 +131,16 @@ export function createAbTray(store) {
     } finally { btn.textContent = '[ ZIP包 ]'; }
   });
 
+  let lastActiveProgId = null;
   function syncProgress(playingId, progress) {
-    if (!open || !listEl) return;
-    listEl.querySelectorAll('.ab-row').forEach((row) => {
-      const bar = row.querySelector('.ab-prog');
-      if (bar) bar.style.width = Number(row.dataset.id) === playingId ? `${(progress * 100).toFixed(1)}%` : '0%';
-    });
+    if (!open) return;
+    if (lastActiveProgId !== playingId) {
+      const prevBar = progRefs.get(lastActiveProgId);
+      if (prevBar) prevBar.style.transform = 'scaleX(0)';
+      lastActiveProgId = playingId;
+    }
+    const bar = progRefs.get(playingId);
+    if (bar) bar.style.transform = `scaleX(${Math.max(0, Math.min(1, progress)).toFixed(4)})`;
   }
 
   function playSlot(slotIndex) {

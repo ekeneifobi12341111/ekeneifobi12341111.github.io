@@ -1,5 +1,5 @@
 import { audioEngine } from '../audio/audioEngine.js';
-import { PLAY_SVG, STOP_SVG, STAR_OUTLINE_SVG, STAR_FILLED_SVG, showToast } from '../utils/dom.js';
+import { PLAY_SVG, STOP_SVG, STAR_OUTLINE_SVG, STAR_FILLED_SVG, showToast, prefersReducedMotion } from '../utils/dom.js';
 
 export const GUTTER = 4;
 
@@ -17,7 +17,6 @@ export function createVirtualGrid(store, callbacks) {
 
   function computeMetrics() {
     const w = Math.max(260, viewport.clientWidth - GUTTER * 2);
-    // Cap desktop columns to 4-5 for high scannability (tileW ~ 240-280px)
     if (w >= 1440) cols = 5;
     else if (w >= 1080) cols = 4;
     else if (w >= 768) cols = 3;
@@ -68,7 +67,9 @@ export function createVirtualGrid(store, callbacks) {
       sfxEl: el.querySelector('.tile-sfx-badge'),
       sparkBars: el.querySelectorAll('.tile-spark i'),
       progEl: el.querySelector('.tile-progress'),
-      boundId: -1, boundDim: '', lastPlaying: false, lastStarred: false, lastStarCount: -1
+      boundId: -1, boundDim: '',
+      lastPlaying: false, lastStarred: false, lastStarCount: -1,
+      lastW: -1, lastH: -1, lastTx: -1, lastTy: -1
     };
     gridCanvas.appendChild(el);
     return el;
@@ -110,7 +111,7 @@ export function createVirtualGrid(store, callbacks) {
       r.lastStarred = isStarred;
       r.lastStarCount = sc;
     }
-    if (!isPlaying) r.progEl.style.width = '0%';
+    if (!isPlaying) r.progEl.style.transform = 'scaleX(0)';
   }
 
   function render(forceReset = false) {
@@ -118,6 +119,8 @@ export function createVirtualGrid(store, callbacks) {
       for (const node of mountedNodes.values()) {
         node.style.display = 'none';
         node._refs.boundId = -1;
+        node._refs.lastTx = -1;
+        node._refs.lastTy = -1;
         nodePool.push(node);
       }
       mountedNodes.clear();
@@ -134,8 +137,9 @@ export function createVirtualGrid(store, callbacks) {
     const strideX = tileW + GUTTER;
     const strideY = tileH + GUTTER;
     const totalRows = Math.ceil(state.filteredCount / cols);
-    const startRow = Math.max(0, Math.floor(scrollTop / strideY) - 2);
-    const endRow = Math.min(totalRows - 1, Math.ceil((scrollTop + viewH) / strideY) + 2);
+    // 4-row overscan prevents blank flashes during rapid trackpad/wheel flicks
+    const startRow = Math.max(0, Math.floor(scrollTop / strideY) - 4);
+    const endRow = Math.min(totalRows - 1, Math.ceil((scrollTop + viewH) / strideY) + 4);
     const startIndex = startRow * cols;
     const endIndex = Math.min(state.filteredCount - 1, (endRow + 1) * cols - 1);
 
@@ -155,9 +159,16 @@ export function createVirtualGrid(store, callbacks) {
       let el = mountedNodes.get(id);
       if (!el) { el = acquireNode(); mountedNodes.set(id, el); }
       bindNode(el, state.dataset.items[id]);
-      el.style.width = `${tileW}px`;
-      el.style.height = `${tileH}px`;
-      el.style.transform = `translate3d(${(i % cols) * strideX}px, ${Math.floor(i / cols) * strideY}px, 0)`;
+      const r = el._refs;
+      if (r.lastW !== tileW) { el.style.width = `${tileW}px`; r.lastW = tileW; }
+      if (r.lastH !== tileH) { el.style.height = `${tileH}px`; r.lastH = tileH; }
+      const tx = (i % cols) * strideX;
+      const ty = Math.floor(i / cols) * strideY;
+      if (r.lastTx !== tx || r.lastTy !== ty) {
+        el.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+        r.lastTx = tx;
+        r.lastTy = ty;
+      }
       syncNodeState(el, id);
     }
   }
@@ -179,7 +190,6 @@ export function createVirtualGrid(store, callbacks) {
     const tile = e.target.closest('.tile');
     if (!tile) return;
     const id = Number(tile.dataset.id);
-    // Hover Prefetch: silently warm 40KB HTTP Range shard into 50-item LRU for 0ms click-to-play
     audioEngine.prefetch(state.dataset.items[id]);
     if (!state.hoverPlayEnabled) return;
     if (e.target.closest('[data-role="star"]')) { cancelHoverPlay(); stopIfHoverPlaying(); return; }
@@ -288,13 +298,13 @@ export function createVirtualGrid(store, callbacks) {
     if (idx === -1) return;
     computeMetrics();
     const row = Math.floor(idx / cols);
-    viewport.scrollTop = Math.max(0, row * (tileH + GUTTER) - viewport.clientHeight * 0.32);
+    const targetTop = Math.max(0, row * (tileH + GUTTER) - viewport.clientHeight * 0.32);
+    viewport.scrollTo({ top: targetTop, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     render(false);
     const el = mountedNodes.get(targetId);
     if (el) {
       el.classList.remove('is-jump-pulse');
-      el.offsetHeight;
-      el.classList.add('is-jump-pulse');
+      requestAnimationFrame(() => el.classList.add('is-jump-pulse'));
     }
   }
 
@@ -306,7 +316,10 @@ export function createVirtualGrid(store, callbacks) {
     stopIfHoverPlaying,
     getTileEl: (id) => mountedNodes.get(id),
     syncId: (id) => { const el = mountedNodes.get(id); if (el) syncNodeState(el, id); },
-    updateProgress: (id, pct) => { const el = mountedNodes.get(id); if (el?._refs) el._refs.progEl.style.width = pct; },
+    updateProgress: (id, ratio) => {
+      const el = mountedNodes.get(id);
+      if (el?._refs) el._refs.progEl.style.transform = `scaleX(${Math.max(0, Math.min(1, ratio)).toFixed(4)})`;
+    },
     getGeometry: () => ({ tileW, tileH })
   };
 }

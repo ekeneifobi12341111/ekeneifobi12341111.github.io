@@ -1,5 +1,6 @@
 import { audioEngine } from '../audio/audioEngine.js';
 import { PLAY_SVG, STOP_SVG, STAR_OUTLINE_SVG, STAR_FILLED_SVG, showToast, prefersReducedMotion } from '../utils/dom.js';
+import { stepSpring } from '../utils/spring.js';
 
 const RING_OFFSETS = [
   [-1, -1], [0, -1], [1, -1],
@@ -16,6 +17,7 @@ export function createClusterOverlay(store, grid, callbacks) {
   const viewport = document.getElementById('viewport');
 
   let bodies = [];
+  let bodyMap = new Map();
   let springRaf = null;
   let pointerOffset = { x: 0, y: 0 };
 
@@ -35,39 +37,46 @@ export function createClusterOverlay(store, grid, callbacks) {
       return;
     }
 
-    const FIXED_DT = 1000 / 60;
     let lastTime = performance.now();
-    let acc = 0;
 
     const step = (now) => {
-      const dt = Math.min(50, Math.max(0, now - lastTime));
+      const dtSec = Math.min(0.032, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
-      acc += dt;
-
-      let steps = 0;
-      while (acc >= FIXED_DT && steps < 4) {
-        acc -= FIXED_DT;
-        steps++;
-        for (const b of bodies) {
-          if (now < b.startAt) continue;
-          const px = pointerOffset.x * b.parallax;
-          const py = pointerOffset.y * b.parallax;
-          b.vx = (b.vx + (b.tx + px - b.x) * 0.16) * 0.76;
-          b.vy = (b.vy + (b.ty + py - b.y) * 0.16) * 0.76;
-          b.vs = (b.vs + (b.ts - b.s) * 0.18) * 0.72;
-          b.x += b.vx; b.y += b.vy; b.s += b.vs;
-          b.o += (b.to - b.o) * 0.22;
-        }
-      }
 
       let moving = false;
-      for (const b of bodies) {
+      const anchor = bodies[0];
+      const anchorCx = anchor ? anchor.x + anchor.halfW : 0;
+      const anchorCy = anchor ? anchor.y + anchor.halfH : 0;
+
+      for (let i = 0; i < bodies.length; i++) {
+        const b = bodies[i];
         if (now < b.startAt) { moving = true; continue; }
         const px = pointerOffset.x * b.parallax;
         const py = pointerOffset.y * b.parallax;
-        b.el.style.transform = `translate3d(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px, 0) scale(${b.s.toFixed(3)})`;
+        const tx = b.tx + px;
+        const ty = b.ty + py;
+
+        [b.x, b.vx] = stepSpring(b.x, b.vx, tx, dtSec, 290, 24);
+        [b.y, b.vy] = stepSpring(b.y, b.vy, ty, dtSec, 290, 24);
+        [b.s, b.vs] = stepSpring(b.s, b.vs, b.ts, dtSec, 320, 26);
+        b.o += (b.to - b.o) * Math.min(1, dtSec * 15);
+
+        b.el.style.transform = `translate3d(${b.x.toFixed(2)}px, ${b.y.toFixed(2)}px, 0) scale(${b.s.toFixed(4)})`;
         b.el.style.opacity = Math.max(0, Math.min(1, b.o)).toFixed(3);
-        if (Math.abs(b.vx) > 0.08 || Math.abs(b.vy) > 0.08 || Math.abs(b.tx + px - b.x) > 0.35 || Math.abs(b.ty + py - b.y) > 0.35 || Math.abs(b.to - b.o) > 0.02) {
+
+        if (b.line) {
+          b.line.setAttribute('x1', anchorCx.toFixed(1));
+          b.line.setAttribute('y1', anchorCy.toFixed(1));
+          b.line.setAttribute('x2', (b.x + b.halfW).toFixed(1));
+          b.line.setAttribute('y2', (b.y + b.halfH).toFixed(1));
+          b.line.style.opacity = Math.max(0, Math.min(1, b.o)).toFixed(3);
+        }
+
+        if (
+          Math.abs(b.vx) > 2.5 || Math.abs(b.vy) > 2.5 ||
+          Math.abs(tx - b.x) > 0.3 || Math.abs(ty - b.y) > 0.3 ||
+          Math.abs(b.to - b.o) > 0.015
+        ) {
           moving = true;
         }
       }
@@ -83,6 +92,7 @@ export function createClusterOverlay(store, grid, callbacks) {
       pointerOffset = { x: 0, y: 0 };
       stopSpring();
       bodies = [];
+      bodyMap.clear();
       overlay.innerHTML = '';
       if (state.mode !== 'LOCKED_DETAIL') state.mode = 'IDLE';
       return;
@@ -91,23 +101,21 @@ export function createClusterOverlay(store, grid, callbacks) {
     gridCanvas.classList.remove('is-dimmed');
     pointerOffset = { x: 0, y: 0 };
     if (bodies.length === 0) {
-      stopSpring(); bodies = []; overlay.innerHTML = ''; state.mode = 'IDLE'; return;
+      stopSpring(); bodies = []; bodyMap.clear(); overlay.innerHTML = ''; state.mode = 'IDLE'; return;
     }
     const now = performance.now();
     for (const b of bodies) { b.tx = b.ox; b.ty = b.oy; b.ts = b.inView ? 1 : 0.72; b.to = 0; b.parallax = 0; b.startAt = now; }
     state.mode = 'IDLE';
-    runSpring(() => { if (state.mode !== 'CLUSTERED') { bodies = []; overlay.innerHTML = ''; } });
+    runSpring(() => { if (state.mode !== 'CLUSTERED') { bodies = []; bodyMap.clear(); overlay.innerHTML = ''; } });
   }
 
   function open(anchorId, anchorRect) {
     const vpRect = viewport.getBoundingClientRect();
     const { tileW, tileH } = grid.getGeometry();
-    // Wide enough so code + source + hop button NEVER wrap
     const w = Math.max(220, Math.min(tileW, 250));
     const h = tileH;
     const stepX = w + 6, stepY = h + 6;
 
-    // Reserve +56px at top so top ring clears .cluster-status-pill cleanly!
     const minX = vpRect.left + stepX * 2 + 12;
     const maxX = vpRect.right - stepX * 2 - w - 12;
     const minY = vpRect.top + stepY * 2 + 56;
@@ -118,6 +126,7 @@ export function createClusterOverlay(store, grid, callbacks) {
     stopSpring();
     overlay.innerHTML = '';
     bodies = [];
+    bodyMap.clear();
 
     const backdrop = document.createElement('div');
     backdrop.className = 'cluster-backdrop';
@@ -151,7 +160,7 @@ export function createClusterOverlay(store, grid, callbacks) {
     overlay.appendChild(svgEl);
 
     const now = performance.now();
-    const addBody = (item, isAnchor, ox, oy, tx, ty, inView, delayMs, parallax, rank = 0) => {
+    const addBody = (item, isAnchor, ox, oy, tx, ty, inView, delayMs, parallax, rank = 0, line = null) => {
       const el = document.createElement('div');
       const isPlaying = state.playingId === item.id;
       const isStarred = state.starSync.myStarred.has(item.id);
@@ -202,10 +211,20 @@ export function createClusterOverlay(store, grid, callbacks) {
         });
       }
       overlay.appendChild(el);
-      const b = { el, ox, oy, x: ox, y: oy, tx, ty, vx: 0, vy: 0, s: inView ? 1 : 0.72, ts: isAnchor ? 1.04 : 1, vs: 0, o: inView ? 0.95 : 0, to: 1, inView, parallax, startAt: now + delayMs };
+      const b = {
+        id: item.id, el, line,
+        playBtn: el.querySelector('.tile-play-btn'),
+        starBtn: el.querySelector('.tile-star-btn'),
+        progEl: el.querySelector('.tile-progress'),
+        halfW: w * 0.5, halfH: h * 0.5,
+        ox, oy, x: ox, y: oy, tx, ty, vx: 0, vy: 0,
+        s: inView ? 1 : 0.72, ts: isAnchor ? 1.04 : 1, vs: 0,
+        o: inView ? 0.95 : 0, to: 1, inView, parallax, startAt: now + delayMs
+      };
       el.style.transform = `translate3d(${ox}px, ${oy}px, 0) scale(${b.s})`;
       el.style.opacity = String(b.o);
       bodies.push(b);
+      bodyMap.set(item.id, b);
     };
 
     addBody(state.dataset.items[anchorId], true, anchorRect.left, anchorRect.top, cx, cy, true, 0, 0.25);
@@ -222,12 +241,13 @@ export function createClusterOverlay(store, grid, callbacks) {
       const tx = cx + dx * stepX;
       const ty = cy + dy * stepY;
       const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      line.setAttribute('x1', String(Math.round(cx + w / 2)));
-      line.setAttribute('y1', String(Math.round(cy + h / 2)));
-      line.setAttribute('x2', String(Math.round(tx + w / 2)));
-      line.setAttribute('y2', String(Math.round(ty + h / 2)));
+      line.setAttribute('x1', String(Math.round(anchorRect.left + w / 2)));
+      line.setAttribute('y1', String(Math.round(anchorRect.top + h / 2)));
+      line.setAttribute('x2', String(Math.round(ox + w / 2)));
+      line.setAttribute('y2', String(Math.round(oy + h / 2)));
+      line.style.opacity = '0';
       svgEl.appendChild(line);
-      addBody(state.dataset.items[nid], false, ox, oy, tx, ty, inView, (i + 1) * 10, i < 8 ? 0.55 : 0.95, i + 1);
+      addBody(state.dataset.items[nid], false, ox, oy, tx, ty, inView, (i + 1) * 8, i < 8 ? 0.55 : 0.95, i + 1, line);
     }
 
     gridCanvas.classList.add('is-dimmed');
@@ -236,27 +256,25 @@ export function createClusterOverlay(store, grid, callbacks) {
   }
 
   function syncId(id) {
-    const el = overlay.querySelector(`.cluster-tile[data-id="${id}"]`);
-    if (!el) return;
+    const b = bodyMap.get(id);
+    if (!b) return;
     const isPlaying = state.playingId === id;
     const isStarred = state.starSync.myStarred.has(id);
     const sc = state.starSync.starCounts[id] || 0;
-    el.classList.toggle('is-playing', isPlaying);
-    const pBtn = el.querySelector('.tile-play-btn');
-    if (pBtn) pBtn.innerHTML = isPlaying ? STOP_SVG : PLAY_SVG;
-    const sBtn = el.querySelector('.tile-star-btn');
-    if (sBtn) {
-      sBtn.innerHTML = (isStarred ? STAR_FILLED_SVG : STAR_OUTLINE_SVG) + (sc > 0 ? `<span>${sc}</span>` : '');
-      sBtn.classList.toggle('is-starred', isStarred);
+    b.el.classList.toggle('is-playing', isPlaying);
+    if (b.playBtn) b.playBtn.innerHTML = isPlaying ? STOP_SVG : PLAY_SVG;
+    if (b.starBtn) {
+      b.starBtn.innerHTML = (isStarred ? STAR_FILLED_SVG : STAR_OUTLINE_SVG) + (sc > 0 ? `<span>${sc}</span>` : '');
+      b.starBtn.classList.toggle('is-starred', isStarred);
     }
-    if (!isPlaying) { const prog = el.querySelector('.tile-progress'); if (prog) prog.style.width = '0%'; }
+    if (!isPlaying && b.progEl) b.progEl.style.transform = 'scaleX(0)';
   }
 
   return {
     open, dismiss, syncId,
-    updateProgress: (id, pct) => {
-      const el = overlay.querySelector(`.cluster-tile[data-id="${id}"] .tile-progress`);
-      if (el) el.style.width = pct;
+    updateProgress: (id, ratio) => {
+      const b = bodyMap.get(id);
+      if (b?.progEl) b.progEl.style.transform = `scaleX(${Math.max(0, Math.min(1, ratio)).toFixed(4)})`;
     }
   };
 }

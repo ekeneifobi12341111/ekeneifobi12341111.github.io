@@ -21,25 +21,60 @@ export function createDetailDrawer(store, callbacks) {
   let hoverRatio = null;
   let lastProg = 0;
   let scrubbing = false;
+  let lastPlayingId = -999;
+  let canvasDim = { w: 0, h: 0, dpr: 1, rect: null };
+  const rowRefs = new Map();
+
+  function measureCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return canvasDim;
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.round(rect.width * dpr);
+    const h = Math.round(rect.height * dpr);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    canvasDim = { w, h, dpr, rect };
+    return canvasDim;
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => {
+      measureCanvas();
+      if (state.mode === 'LOCKED_DETAIL') drawStage(lastProg);
+    }).observe(canvas);
+  }
 
   function drawStage(progress = lastProg) {
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const dpr = window.devicePixelRatio || 1;
-    const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    if (!canvasDim.w || !canvasDim.h) measureCanvas();
+    const { w, h, dpr } = canvasDim;
+    if (!w || !h) return;
     ctx.clearRect(0, 0, w, h);
 
-    // 48-bar mirrored specimen waveform on dark card-bg track
+    // 48-bar mirrored specimen waveform (batched into 2 fillStyle passes)
     const bars = 48;
     const bw = w / bars;
+    const barW = Math.max(1.5, bw - 3 * dpr);
+    const padX = 1.5 * dpr;
     const activeBars = progress > 0 ? Math.floor(progress * bars) : -1;
     const srcBars = stageItem ? stageItem.bars : [35, 50, 70, 45, 65, 80, 55, 40, 60, 50, 75, 45];
-    for (let i = 0; i < bars; i++) {
-      const env = srcBars[i % srcBars.length] / 100;
+    const srcLen = srcBars.length;
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+    for (let i = activeBars + 1; i < bars; i++) {
+      const env = srcBars[i % srcLen] / 100;
       const bh = Math.max(5 * dpr, env * h * 0.72);
-      ctx.fillStyle = i <= activeBars ? '#FFFFFF' : 'rgba(255, 255, 255, 0.25)';
-      ctx.fillRect(i * bw + 1.5 * dpr, (h - bh) / 2, Math.max(1.5, bw - 3 * dpr), bh);
+      ctx.fillRect(i * bw + padX, (h - bh) * 0.5, barW, bh);
+    }
+    if (activeBars >= 0) {
+      ctx.fillStyle = '#FFFFFF';
+      const maxI = Math.min(bars - 1, activeBars);
+      for (let i = 0; i <= maxI; i++) {
+        const env = srcBars[i % srcLen] / 100;
+        const bh = Math.max(5 * dpr, env * h * 0.72);
+        ctx.fillRect(i * bw + padX, (h - bh) * 0.5, barW, bh);
+      }
     }
 
     if (progress > 0) {
@@ -54,7 +89,7 @@ export function createDetailDrawer(store, callbacks) {
 
   function updateHoverTip(clientX) {
     if (!stageItem) return 0;
-    const r = canvas.getBoundingClientRect();
+    const r = canvasDim.rect || canvas.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(0.98, (clientX - r.left) / Math.max(1, r.width)));
     hoverRatio = ratio;
     const sec = ((stageItem.duration_ms / 1000) * ratio).toFixed(1);
@@ -69,6 +104,7 @@ export function createDetailDrawer(store, callbacks) {
   canvas.addEventListener('pointerdown', (e) => {
     if (!stageItem) return;
     scrubbing = true;
+    measureCanvas();
     waveWrap?.classList.add('is-hovering');
     updateHoverTip(e.clientX);
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
@@ -96,6 +132,7 @@ export function createDetailDrawer(store, callbacks) {
   function renderContent(anchorId) {
     const anchor = state.dataset.items[anchorId];
     stageItem = anchor;
+    lastPlayingId = -999;
     kicker.textContent = state.dimension === 'topic' ? `题材 / ${anchor.topicName}`
       : state.dimension === 'voice' ? `声线 / ${anchor.voiceName}`
       : `博主与来源 / ${anchor.sourceEntity}`;
@@ -104,6 +141,7 @@ export function createDetailDrawer(store, callbacks) {
 
     const ids = [anchorId, ...getNeighbors(anchorId)];
     listEl.innerHTML = '';
+    rowRefs.clear();
     const frag = document.createDocumentFragment();
     ids.forEach((id, idx) => {
       const item = state.dataset.items[id];
@@ -134,10 +172,16 @@ export function createDetailDrawer(store, callbacks) {
         </div>
         <div class="tile-progress"></div>
       `;
+      rowRefs.set(id, {
+        row,
+        playBtn: row.querySelector('button[data-action="play"]'),
+        starBtn: row.querySelector('button[data-action="star"]'),
+        progEl: row.querySelector('.tile-progress')
+      });
       frag.appendChild(row);
     });
     listEl.appendChild(frag);
-    requestAnimationFrame(() => drawStage(0));
+    requestAnimationFrame(() => { measureCanvas(); drawStage(0); });
   }
 
   function open(anchorId) {
@@ -198,34 +242,49 @@ export function createDetailDrawer(store, callbacks) {
     }
   });
 
+  // Zero-querySelectorAll 120fps Audio Sync
   function syncAudio({ playingId, progress }) {
     if (state.mode !== 'LOCKED_DETAIL') return;
-    lastProg = playingId !== null ? progress : 0;
-    listEl.querySelectorAll('.d-item').forEach((row) => {
-      const active = Number(row.dataset.id) === playingId;
-      row.classList.toggle('is-playing-row', active);
-      const pBtn = row.querySelector('button[data-action="play"]');
-      if (pBtn) pBtn.textContent = active ? '■ 停止' : '▶ 试听';
-      const bar = row.querySelector('.tile-progress');
-      if (bar) bar.style.width = active ? `${(progress * 100).toFixed(1)}%` : '0%';
-    });
-    if (nowPlayingEl) {
-      if (playingId !== null && playingId !== state.lockedAnchorId) {
-        const pItem = state.dataset.items[playingId];
-        stageItem = pItem;
-        nowPlayingEl.style.display = 'block';
-        nowPlayingEl.textContent = `▶ 正在试听：#${pItem.code} ${pItem.title}`;
-      } else {
-        if (state.lockedAnchorId !== null) stageItem = state.dataset.items[state.lockedAnchorId];
-        nowPlayingEl.style.display = 'none';
+    const p = playingId !== null ? Math.max(0, Math.min(1, progress)) : 0;
+    lastProg = p;
+
+    if (lastPlayingId !== playingId) {
+      const prevRef = rowRefs.get(lastPlayingId);
+      if (prevRef) {
+        prevRef.row.classList.remove('is-playing-row');
+        if (prevRef.playBtn) prevRef.playBtn.textContent = '▶ 试听';
+        if (prevRef.progEl) prevRef.progEl.style.transform = 'scaleX(0)';
+      }
+      const nextRef = rowRefs.get(playingId);
+      if (nextRef) {
+        nextRef.row.classList.add('is-playing-row');
+        if (nextRef.playBtn) nextRef.playBtn.textContent = '■ 停止';
+      }
+      lastPlayingId = playingId;
+
+      if (nowPlayingEl) {
+        if (playingId !== null && playingId !== state.lockedAnchorId) {
+          const pItem = state.dataset.items[playingId];
+          stageItem = pItem;
+          nowPlayingEl.style.display = 'block';
+          nowPlayingEl.textContent = `▶ 正在试听：#${pItem.code} ${pItem.title}`;
+        } else {
+          if (state.lockedAnchorId !== null) stageItem = state.dataset.items[state.lockedAnchorId];
+          nowPlayingEl.style.display = 'none';
+        }
       }
     }
-    if (!scrubbing) drawStage(lastProg);
+
+    const activeRef = rowRefs.get(playingId);
+    if (activeRef?.progEl) {
+      activeRef.progEl.style.transform = `scaleX(${p.toFixed(4)})`;
+    }
+    if (!scrubbing) drawStage(p);
   }
 
   function syncStar(id) {
     if (state.mode !== 'LOCKED_DETAIL') return;
-    const btn = listEl.querySelector(`.d-item[data-id="${id}"] button[data-action="star"]`);
+    const btn = rowRefs.get(id)?.starBtn;
     if (!btn) return;
     const st = state.starSync.myStarred.has(id);
     const sc = state.starSync.starCounts[id] || 0;
