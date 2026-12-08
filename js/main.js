@@ -38,8 +38,8 @@ async function bootstrap() {
   const viewAtlasBtn = document.getElementById('viewAtlas');
   const atlasStage = document.getElementById('atlasStage');
   const btnToggleFilter = document.getElementById('btnToggleFilter');
-  const searchInput = document.getElementById('searchInput');
-  const searchClear = document.getElementById('searchClear');
+  const btnOpenCmd = document.getElementById('btnOpenCmd');
+  const cmdTriggerLabel = document.getElementById('cmdTriggerLabel');
   const mobileDimSelect = document.getElementById('mobileDimSelect');
   const hoverPlayBtn = document.getElementById('toggleHoverPlay');
   const radioBtn = document.getElementById('toggleRadio');
@@ -48,6 +48,14 @@ async function bootstrap() {
   const prefsPopover = document.getElementById('prefsPopover');
   const f0HistCanvas = document.getElementById('f0HistCanvas');
   const f0RangeFill = document.getElementById('f0RangeFill');
+
+  function syncCmdTrigger() {
+    const q = state.search.trim();
+    if (cmdTriggerLabel) {
+      cmdTriggerLabel.textContent = q ? `搜索：${q}` : '搜索声音';
+    }
+    btnOpenCmd?.classList.toggle('has-query', Boolean(q));
+  }
 
   // Precompute global 10K F0 distribution bins once
   const globalF0Hist = new Uint16Array(F0_BINS);
@@ -110,7 +118,6 @@ async function bootstrap() {
   }
 
   let cluster, drawer, deck, abTray, cmdPalette, atlas;
-  let searchTimer = null;
   let sliderRaf = null;
 
   function setPrefsOpen(open) {
@@ -150,7 +157,7 @@ async function bootstrap() {
 
   drawer = createDetailDrawer(store, {
     onLockDetail: (id) => lockDetail(id),
-    onDrawerToggle: (isOpen) => abTray.setDrawerOpen(isOpen),
+    onDrawerToggle: (isOpen, isSheet) => abTray.setDrawerOpen(Boolean(isOpen && !isSheet)),
     onSwipeFrom: (id) => {
       drawer.close();
       let idx = -1;
@@ -189,6 +196,7 @@ async function bootstrap() {
       cluster.dismiss(true);
       setPrefsOpen(false);
     },
+    getSearch: () => state.search,
     setViewMode: (m) => setViewMode(m),
     setDimension: (d) => setDimension(d),
     toggleRadio: () => radioBtn.click(),
@@ -196,9 +204,8 @@ async function bootstrap() {
     exportTtsZip: () => document.getElementById('btnExportTtsZip')?.click(),
     resetAll: () => resetAllFilters(),
     applySearch: (q) => {
-      searchInput.value = q;
       state.search = q;
-      searchClear.style.display = q ? 'inline' : 'none';
+      syncCmdTrigger();
       refreshFiltered(false);
     }
   });
@@ -238,6 +245,7 @@ async function bootstrap() {
       if (state.audioUnlocked) deck.playTopCard();
     } else if (isGrid) {
       deck.cancelPendingSwipe();
+      drawer.close();
       grid.computeMetrics();
       grid.render(true);
       if (prevDeckItem) {
@@ -245,6 +253,7 @@ async function bootstrap() {
       }
     } else {
       deck.cancelPendingSwipe();
+      drawer.close();
       grid.cancelHoverPlay();
       cluster.dismiss(true);
       requestAnimationFrame(() => atlas.render());
@@ -257,7 +266,7 @@ async function bootstrap() {
     applyViewModeDOM(mode);
   }
 
-  function setSubbarOpen(open, focusSearch = false) {
+  function setSubbarOpen(open) {
     state.subbarOpen = open;
     subbar.classList.toggle('open', open);
     btnToggleFilter.setAttribute('aria-expanded', String(open));
@@ -268,12 +277,11 @@ async function bootstrap() {
       if (state.viewMode === 'grid') grid.render(false);
       if (state.viewMode === 'atlas') atlas.resize();
     });
-    if (open && focusSearch) setTimeout(() => searchInput.focus(), 20);
   }
 
   function renderActiveChips() {
     const chips = [];
-    if (state.search.trim()) chips.push({ label: `搜索: ${state.search.trim()}`, clear: () => { searchInput.value = ''; state.search = ''; searchClear.style.display = 'none'; } });
+    if (state.search.trim()) chips.push({ label: `搜索: ${state.search.trim()}`, clear: () => { state.search = ''; syncCmdTrigger(); } });
     if (state.sourceType) chips.push({ label: `来源: ${state.sourceType}`, clear: () => { state.sourceType = ''; const el = document.getElementById('filterSourceType'); el.value = ''; el.classList.remove('has-val'); } });
     if (state.creator) chips.push({ label: `出处: ${state.creator}`, clear: () => { state.creator = ''; const el = document.getElementById('filterCreator'); el.value = ''; el.classList.remove('has-val'); } });
     if (state.emotion) chips.push({ label: `情绪: ${state.emotion}`, clear: () => { state.emotion = ''; const el = document.getElementById('filterEmotion'); el.value = ''; el.classList.remove('has-val'); } });
@@ -318,7 +326,6 @@ async function bootstrap() {
   }
 
   function refreshFiltered(preservePosition = false) {
-    if (searchTimer !== null) { clearTimeout(searchTimer); searchTimer = null; }
     deck.cancelPendingSwipe();
     cluster.dismiss(true);
     const prevScroll = viewport.scrollTop;
@@ -444,18 +451,6 @@ async function bootstrap() {
     });
   });
 
-  searchInput.addEventListener('input', () => {
-    state.search = searchInput.value;
-    searchClear.style.display = state.search ? 'inline' : 'none';
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => { searchTimer = null; refreshFiltered(false); }, 60);
-  });
-  searchClear.addEventListener('click', () => {
-    if (searchTimer !== null) { clearTimeout(searchTimer); searchTimer = null; }
-    searchInput.value = ''; state.search = ''; searchClear.style.display = 'none';
-    refreshFiltered(false); searchInput.focus();
-  });
-
   const wireToggle = (id, key) => {
     const el = document.getElementById(id);
     el.addEventListener('click', () => {
@@ -510,8 +505,8 @@ async function bootstrap() {
     if (state.foleyEnabled) foley.detent();
   });
 
-  btnToggleFilter.addEventListener('click', () => { foley.detent(); setSubbarOpen(!state.subbarOpen, false); });
-  document.getElementById('btnOpenCmd').addEventListener('click', () => { foley.detent(); cmdPalette.open(); });
+  btnToggleFilter.addEventListener('click', () => { foley.detent(); setSubbarOpen(!state.subbarOpen); });
+  btnOpenCmd?.addEventListener('click', () => { foley.detent(); cmdPalette.open(); });
   document.getElementById('volSlider').addEventListener('input', (e) => audioEngine.setVolume(Number(e.target.value)));
   document.getElementById('btnStop').addEventListener('click', () => { deck.setManualPause(true); state.playSource = null; audioEngine.stop(); });
 
@@ -566,8 +561,8 @@ async function bootstrap() {
   syncThemeBtn();
 
   function resetAllFilters() {
-    if (searchTimer !== null) { clearTimeout(searchTimer); searchTimer = null; }
-    searchInput.value = ''; state.search = ''; searchClear.style.display = 'none';
+    state.search = '';
+    syncCmdTrigger();
     ['filterSourceType', 'filterCreator', 'filterEmotion', 'filterYear'].forEach((id) => {
       const el = document.getElementById(id); el.value = ''; el.classList.remove('has-val');
     });
@@ -663,13 +658,13 @@ async function bootstrap() {
       if (cmdPalette.isOpen()) cmdPalette.close(); else cmdPalette.open();
       return;
     }
-    if (cmdPalette.isOpen() || document.activeElement === searchInput) return;
+    if (cmdPalette.isOpen()) return;
 
     if (e.key === 'Escape') {
       if (prefsPopover?.classList.contains('open')) { setPrefsOpen(false); return; }
       if (state.mode === 'LOCKED_DETAIL') { drawer.close(); if (state.viewMode === 'grid') { grid.computeMetrics(); grid.render(false); } }
       else if (state.mode === 'CLUSTERED') cluster.dismiss(false);
-      else if (state.subbarOpen) setSubbarOpen(false, false);
+      else if (state.subbarOpen) setSubbarOpen(false);
       return;
     }
     if (e.key === '/') {
@@ -713,6 +708,7 @@ async function bootstrap() {
   });
 
   document.body.dataset.view = 'swipe';
+  syncCmdTrigger();
   grid.computeMetrics();
   deck.render();
   renderF0Histogram();

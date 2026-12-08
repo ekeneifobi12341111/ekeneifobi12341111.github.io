@@ -22,12 +22,19 @@ export function createCommandPalette(callbacks) {
   function renderList(q) {
     if (!results) return;
     const term = q.trim().toLowerCase();
+    const activeSearch = (callbacks.getSearch?.() || '').trim();
     currentEntries = [];
     if (term) {
       currentEntries.push({
         label: `按关键词检索音频：「${q.trim()}」`,
         hint: 'ENTER',
         run: () => callbacks.applySearch(q.trim())
+      });
+    } else if (activeSearch) {
+      currentEntries.push({
+        label: `清除当前搜索：「${activeSearch}」`,
+        hint: 'CLEAR',
+        run: () => callbacks.applySearch('')
       });
     }
     ACTIONS.filter((a) => !term || a.label.toLowerCase().includes(term)).forEach((a) => currentEntries.push(a));
@@ -57,9 +64,13 @@ export function createCommandPalette(callbacks) {
     isOpen = true;
     activeIdx = 0;
     modal.classList.add('open');
-    input.value = '';
-    renderList('');
-    setTimeout(() => input.focus(), 10);
+    const current = callbacks.getSearch?.() || '';
+    input.value = current;
+    renderList(current);
+    setTimeout(() => {
+      input.focus();
+      if (current) input.select();
+    }, 10);
   }
 
   function close() {

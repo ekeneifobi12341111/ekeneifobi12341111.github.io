@@ -1,13 +1,13 @@
-/* Apple Industrial & Human Interface Design System — Optical Glass, Monochrome Order & Acoustic Synesthesia */
+/* Apple Industrial & Human Interface Design System — Layered Z-Axis Hierarchy & Acoustic Synesthesia */
 :root {
   --bg: #F5F5F7;
   --bg-elevated: #FFFFFF;
   --surface: #FFFFFF;
-  --surface-glass: rgba(255, 255, 255, 0.72);
-  --surface-glass-strong: rgba(255, 255, 255, 0.88);
+  --surface-glass: rgba(255, 255, 255, 0.78);
+  --surface-glass-strong: rgba(255, 255, 255, 0.90);
   --hover-bg: rgba(0, 0, 0, 0.042);
-  --fill-subtle: rgba(118, 118, 128, 0.11);
-  --fill-med: rgba(118, 118, 128, 0.18);
+  --fill-subtle: rgba(118, 118, 128, 0.10);
+  --fill-med: rgba(118, 118, 128, 0.17);
   --gutter: 10px;
 
   --ink: #1D1D1F;
@@ -18,21 +18,19 @@
   --frame: rgba(0, 0, 0, 0.09);
   --frame-strong: rgba(0, 0, 0, 0.20);
 
-  /* Specular Rim Lighting & Layered Ambient Shadows */
-  --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.88);
-  --rim-glass: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
-  --card-bg: rgba(255, 255, 255, 0.94);
-  --card-border: rgba(0, 0, 0, 0.065);
+  /* Specular Rim Lighting & Layered Ambient Shadows — Hero Card is Opaque Focal Anchor */
+  --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --rim-glass: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  --card-bg: #FFFFFF;
+  --card-border: rgba(0, 0, 0, 0.075);
   --card-shadow:
-    0 32px 72px -18px rgba(0, 0, 0, 0.11),
-    0 10px 26px -8px rgba(0, 0, 0, 0.05),
-    0 1px 3px rgba(0, 0, 0, 0.03),
-    var(--rim-top);
+    0 28px 64px -18px rgba(0, 0, 0, 0.12),
+    0 8px 22px -8px rgba(0, 0, 0, 0.05),
+    0 1px 3px rgba(0, 0, 0, 0.03);
   --card-shadow-playing:
-    0 36px 84px -16px hsla(var(--ambient-h, 211), var(--ambient-s, 90%), 50%, 0.22),
-    0 12px 28px -8px rgba(0, 0, 0, 0.06),
-    var(--rim-top);
-  --nav-bg: rgba(245, 245, 247, 0.76);
+    0 32px 72px -16px hsla(var(--ambient-h, 211), var(--ambient-s, 90%), 50%, 0.20),
+    0 10px 24px -8px rgba(0, 0, 0, 0.06);
+  --nav-bg: rgba(245, 245, 247, 0.82);
   --tile-dark: #1D1D1F;
   --tile-light: rgba(0, 122, 255, 0.065);
 
@@ -52,9 +50,9 @@
   --ambient-l: 54%;
   --stage-pulse: 0;
 
-  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'PingFang SC', 'Inter', 'Helvetica Neue', sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', 'Inter', 'Helvetica Neue', sans-serif;
   --font-mono: 'SF Mono', ui-monospace, 'JetBrains Mono', Menlo, monospace;
-  --nav-h: 52px;
+  --nav-h: 54px;
   --drawer-w: 420px;
 
   --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
@@ -65,8 +63,8 @@ html[data-theme="dark"] {
   --bg: #000000;
   --bg-elevated: #1C1C1E;
   --surface: #161618;
-  --surface-glass: rgba(24, 24, 27, 0.72);
-  --surface-glass-strong: rgba(28, 28, 30, 0.88);
+  --surface-glass: rgba(24, 24, 27, 0.78);
+  --surface-glass-strong: rgba(28, 28, 30, 0.90);
   --hover-bg: rgba(255, 255, 255, 0.075);
   --fill-subtle: rgba(120, 120, 128, 0.22);
   --fill-med: rgba(120, 120, 128, 0.34);
@@ -80,19 +78,19 @@ html[data-theme="dark"] {
   --frame-strong: rgba(255, 255, 255, 0.26);
 
   /* Specular Rim Lighting for OLED Dark Depth */
-  --rim-top: inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
-  --rim-glass: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
-  --card-bg: rgba(28, 28, 31, 0.92);
-  --card-border: rgba(255, 255, 255, 0.095);
+  --rim-top: inset 0 0.5px 0 rgba(255, 255, 255, 0.16);
+  --rim-glass: inset 0 0.5px 0 rgba(255, 255, 255, 0.14), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  --card-bg: #1C1C1E;
+  --card-border: rgba(255, 255, 255, 0.10);
   --card-shadow:
-    0 36px 84px -14px rgba(0, 0, 0, 0.76),
-    0 10px 28px -6px rgba(0, 0, 0, 0.48),
+    0 32px 72px -14px rgba(0, 0, 0, 0.76),
+    0 10px 26px -6px rgba(0, 0, 0, 0.48),
     var(--rim-top);
   --card-shadow-playing:
-    0 40px 92px -12px hsla(var(--ambient-h, 211), var(--ambient-s, 85%), 56%, 0.30),
-    0 12px 30px -6px rgba(0, 0, 0, 0.56),
+    0 36px 80px -12px hsla(var(--ambient-h, 211), var(--ambient-s, 85%), 56%, 0.28),
+    0 12px 28px -6px rgba(0, 0, 0, 0.56),
     var(--rim-top);
-  --nav-bg: rgba(14, 14, 16, 0.76);
+  --nav-bg: rgba(14, 14, 16, 0.82);
   --tile-dark: #F5F5F7;
   --tile-light: rgba(10, 132, 255, 0.14);
 

@@ -30,8 +30,9 @@
     </div>
 
     <div class="nav-right">
-      <button id="btnOpenCmd" class="cmd-trigger" type="button" title="搜索声音、台词或执行命令 (⌘K / /)">
-        <span>搜索声音</span>
+      <button id="btnOpenCmd" class="cmd-trigger" type="button" title="搜索声音、台词或执行命令 (⌘K / /)" aria-label="搜索声音">
+        <svg class="cmd-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span class="cmd-label" id="cmdTriggerLabel">搜索声音</span>
         <kbd>⌘K</kbd>
       </button>
       <button id="btnToggleFilter" class="tb-btn" type="button" aria-expanded="false">筛选</button>
@@ -39,7 +40,7 @@
         <span class="sig-star">★</span> <span id="statStarCount" class="tabular">0</span>
       </button>
       <div class="prefs-wrap">
-        <button id="btnPrefs" class="tb-icon-btn" type="button" aria-expanded="false" title="播放偏好设置与导出">⚙</button>
+        <button id="btnPrefs" class="tb-icon-btn" type="button" aria-expanded="false" title="播放偏好设置与导出" aria-label="偏好设置">⚙</button>
         <div class="prefs-popover" id="prefsPopover">
           <div class="pref-row">
             <span>自动连播（电台模式）</span>
@@ -63,33 +64,31 @@
           </div>
         </div>
       </div>
-      <button id="btnTheme" class="tb-icon-btn" type="button" title="切换明暗主题">◐</button>
+      <button id="btnTheme" class="tb-icon-btn" type="button" title="切换明暗主题" aria-label="切换明暗主题">◐</button>
     </div>
   </header>
 
   <!-- Active Filter Chips Strip -->
   <div class="active-chips" id="activeChips" aria-label="已生效筛选条件"></div>
 
-  <!-- Smooth Collapsible Filter Bar with Live 10K F0 Histogram -->
+  <!-- Focused Collapsible Filter Bar (Search unified in ⌘K Spotlight) -->
   <div class="subbar" id="subbar">
     <div class="subbar-inner">
       <div class="subbar-row">
         <div class="subbar-group">
-          <input id="searchInput" class="dia-input" type="text" placeholder="搜索名称、博主、影视或台词..." autocomplete="off" />
-          <button id="searchClear" class="dia-bracket" type="button" style="display:none;">清空</button>
           <nav class="nav-dims" id="navDims" aria-label="聚类维度">
             <span class="dim-prefix">聚类</span>
             <button id="dimTopic" class="dia-link active" type="button" data-dim="topic">题材</button>
             <button id="dimVoice" class="dia-link" type="button" data-dim="voice">声线</button>
             <button id="dimSource" class="dia-link" type="button" data-dim="source">来源</button>
           </nav>
-        </div>
-        <div class="subbar-group">
           <select id="mobileDimSelect" class="dia-select mobile-only-ctrl" aria-label="聚合维度">
             <option value="topic">维度：题材</option>
             <option value="voice">维度：声线</option>
             <option value="source">维度：来源</option>
           </select>
+        </div>
+        <div class="subbar-group">
           <select id="filterSourceType" class="dia-select" aria-label="来源分类">
             <option value="">全部来源</option>
             <option value="影视剧">影视剧</option>
@@ -193,9 +192,9 @@
         <div class="atlas-meta" id="atlasMeta"></div>
       </div>
       <div class="atlas-zoom-controls" aria-label="星图缩放">
-        <button id="btnAtlasZoomIn" class="atlas-zoom-btn" type="button" title="放大">+</button>
-        <button id="btnAtlasZoomOut" class="atlas-zoom-btn" type="button" title="缩小">−</button>
-        <button id="btnAtlasReset" class="atlas-zoom-btn" type="button" title="重置视角">1×</button>
+        <button id="btnAtlasZoomIn" class="atlas-zoom-btn" type="button" title="放大" aria-label="放大">+</button>
+        <button id="btnAtlasZoomOut" class="atlas-zoom-btn" type="button" title="缩小" aria-label="缩小">−</button>
+        <button id="btnAtlasReset" class="atlas-zoom-btn" type="button" title="重置视角" aria-label="重置视角">1×</button>
       </div>
       <div class="atlas-tip" id="atlasTip"></div>
     </section>
@@ -203,8 +202,14 @@
     <!-- 星团漫游浮层 -->
     <div class="cluster-overlay" id="clusterOverlay" aria-hidden="true"></div>
 
-    <!-- macOS 磨砂详情检查器抽屉 -->
+    <!-- Bottom Sheet Scrim (shown when detailDrawer opens as Bottom Sheet) -->
+    <div class="drawer-backdrop" id="drawerBackdrop" aria-hidden="true"></div>
+
+    <!-- 相似音频面板（划卡/移动端为底部 Sheet，桌面索引/星图为右侧检查器） -->
     <aside class="drawer" id="detailDrawer" aria-label="同类音频集合面板">
+      <div class="sheet-grabber-wrap" id="drawerSheetHandle" aria-hidden="true">
+        <span class="sheet-grabber"></span>
+      </div>
       <div class="drawer-head-info">
         <div class="stage-top">
           <span id="drawerKicker">题材 · TOP 16</span>
@@ -232,7 +237,7 @@
       <button id="btnStop" class="mt-stop" type="button" title="停止播放 (Space)">停止</button>
     </div>
 
-    <!-- A/B 盲测对比毛玻璃浮层 -->
+    <!-- A/B 盲测对比浮层 -->
     <div class="ab-dock" id="abDock">
       <div class="ab-panel" id="abPanel">
         <div class="ab-panel-head">
@@ -242,7 +247,7 @@
             <button id="abCycleBtn" class="d-btn" type="button" aria-pressed="false">轮播</button>
             <button id="abZipExport" class="d-btn" type="button" title="打包音频+CosyVoice/F5/Fish清单">ZIP</button>
             <button id="abBatchExport" class="d-btn" type="button">JSON</button>
-            <button id="abCloseBtn" class="d-btn" type="button">✕</button>
+            <button id="abCloseBtn" class="d-btn" type="button" aria-label="关闭 A/B 对比">✕</button>
           </div>
         </div>
         <div class="ab-list" id="abList"></div>
@@ -251,10 +256,10 @@
     </div>
   </div>
 
-  <!-- macOS Spotlight ⌘K 命令面板 -->
-  <div class="cmd-modal" id="cmdModal" role="dialog" aria-modal="true" aria-label="命令面板">
+  <!-- macOS Spotlight ⌘K 统一搜索与命令面板 -->
+  <div class="cmd-modal" id="cmdModal" role="dialog" aria-modal="true" aria-label="搜索与命令面板">
     <div class="cmd-box">
-      <input id="cmdInput" class="cmd-input" type="text" placeholder="搜索声音、台词或执行操作..." autocomplete="off" />
+      <input id="cmdInput" class="cmd-input" type="text" placeholder="搜索名称、博主、影视、台词，或执行操作..." autocomplete="off" />
       <div class="cmd-results" id="cmdResults"></div>
     </div>
   </div>

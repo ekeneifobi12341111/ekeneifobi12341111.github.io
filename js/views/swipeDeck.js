@@ -6,6 +6,7 @@ import { stepSpring, createVelocityTracker } from '../utils/spring.js';
 const DIM_SHORT = { topic: '按题材', voice: '按声线', source: '按博主' };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const WAVE_COUNT = 56;
+const ROTATE_FACTOR = 0.038;
 
 function fmtSec(ms, ratio) {
   const sec = ((ms / 1000) * clamp(ratio, 0, 1)).toFixed(1);
@@ -25,13 +26,13 @@ function computeAcousticAura(item) {
   let hue;
   if (f0 < 145) {
     const t = (f0 - 70) / 75;
-    hue = 28 + t * 18; // Warm amber-gold
+    hue = 28 + t * 18;
   } else if (f0 < 210) {
     const t = (f0 - 145) / 65;
-    hue = 202 + t * 24; // Crisp sapphire
+    hue = 202 + t * 24;
   } else {
     const t = (f0 - 210) / 130;
-    hue = 228 + t * 38; // Luminous blue-violet
+    hue = 228 + t * 38;
   }
   const sat = Math.round(58 + (dyn / 100) * 28);
   const light = 54;
@@ -174,6 +175,7 @@ export function createSwipeDeck(store, callbacks) {
   let userPausedManually = false;
   let topCardRef = null;
   let activeSpringRaf = null;
+  let promoteSpringRaf = null;
   let flyingAnimations = new Set();
 
   const canvasRO = typeof ResizeObserver !== 'undefined'
@@ -203,9 +205,14 @@ export function createSwipeDeck(store, callbacks) {
     if (activeSpringRaf !== null) { cancelAnimationFrame(activeSpringRaf); activeSpringRaf = null; }
   }
 
+  function cancelPromoteSpring() {
+    if (promoteSpringRaf !== null) { cancelAnimationFrame(promoteSpringRaf); promoteSpringRaf = null; }
+  }
+
   function cancelPendingSwipe() {
     cancelLoopTimer();
     cancelActiveSpring();
+    cancelPromoteSpring();
     resetDockFeedback();
     if (deckStage) {
       deckStage.removeAttribute('data-glow');
@@ -429,6 +436,7 @@ export function createSwipeDeck(store, callbacks) {
     deckStack.innerHTML = '<div class="swipe-card depth-0" style="align-items:center;justify-content:center;cursor:default;"><div style="font-size:14px;color:var(--ink-muted);">已浏览完当前筛选池全部声音</div></div>';
   }
 
+  // Momentum-conserving fly-out: continuous angular velocity & gentle ballistic carry
   function animateFlyOut(card, startX, startY, startRot, vxPxPerSec, vyPxPerSec, grabSign) {
     if (!card || prefersReducedMotion()) {
       cleanupCard(card);
@@ -438,6 +446,8 @@ export function createSwipeDeck(store, callbacks) {
 
     let x = startX, y = startY, rot = startRot;
     let vx = vxPxPerSec, vy = vyPxPerSec;
+    // Continuous angular velocity matching d(x * ROTATE_FACTOR * grabSign)/dt at release
+    let omega = clamp(vx * ROTATE_FACTOR * grabSign, -160, 160);
     let opacity = 1;
     let lastT = performance.now();
     const token = {};
@@ -449,11 +459,13 @@ export function createSwipeDeck(store, callbacks) {
       lastT = now;
 
       const dir = vx >= 0 ? 1 : -1;
-      vx += dir * 2400 * dt;
-      vy += 420 * dt;
+      // Smooth ballistic carry instead of sudden violent impulse
+      vx += dir * 680 * dt;
+      vy += 320 * dt;
       x += vx * dt;
       y += vy * dt;
-      rot = clamp(x * 0.035 * grabSign, -26, 26);
+      rot = clamp(rot + omega * dt, -28, 28);
+      omega *= Math.max(0.9, 1 - 1.2 * dt);
       opacity = Math.max(0, 1 - Math.max(0, Math.abs(x) - 180) / 380);
 
       card.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${rot.toFixed(2)}deg)`;
@@ -470,16 +482,17 @@ export function createSwipeDeck(store, callbacks) {
     requestAnimationFrame(step);
   }
 
-  function promoteStackInPlace() {
+  // Interruptible spring-based stack promotion (replaces non-interruptible CSS 340ms transition)
+  function promoteStackInPlace(dragProgress = 0) {
+    cancelPromoteSpring();
+    const p = clamp(dragProgress, 0, 1);
     const next1 = deckStack.querySelector('.swipe-card.depth-1');
     const next2 = deckStack.querySelector('.swipe-card.depth-2');
 
     if (next1) {
       next1.classList.remove('depth-1');
       next1.classList.add('depth-0');
-      next1.style.transition = '';
-      next1.style.transform = '';
-      next1.style.opacity = '';
+      next1.style.transition = 'none';
       topCardRef = next1;
       const promotedItem = next1._refs?.item || state.dataset.items[Number(next1.dataset.id)];
       if (promotedItem) {
@@ -491,17 +504,77 @@ export function createSwipeDeck(store, callbacks) {
     } else {
       topCardRef = null;
     }
+
     if (next2) {
       next2.classList.remove('depth-2');
       next2.classList.add('depth-1');
-      next2.style.transition = '';
-      next2.style.transform = '';
-      next2.style.opacity = '';
+      next2.style.transition = 'none';
     }
+
     const newBackItem = getDeckItem(2);
     if (newBackItem) {
       deckStack.insertBefore(buildCardElement(newBackItem, 2), deckStack.firstChild);
     }
+
+    if (prefersReducedMotion()) {
+      if (next1) { next1.style.transform = ''; next1.style.opacity = ''; next1.style.transition = ''; }
+      if (next2) { next2.style.transform = ''; next2.style.opacity = ''; next2.style.transition = ''; }
+      return;
+    }
+
+    const s1 = next1 ? {
+      y: next1._promo?.y ?? 16 * (1 - p),
+      scale: next1._promo?.scale ?? (0.95 + 0.05 * p),
+      opacity: next1._promo?.opacity ?? (0.72 + 0.28 * p),
+      vy: next1._promo?.vy ?? 0,
+      vScale: next1._promo?.vScale ?? 0,
+      vOp: 0
+    } : null;
+
+    const s2 = next2 ? {
+      y: next2._promo?.y ?? (30 - 14 * p),
+      scale: next2._promo?.scale ?? (0.90 + 0.05 * p),
+      opacity: next2._promo?.opacity ?? (0.36 + 0.36 * p),
+      vy: next2._promo?.vy ?? 0,
+      vScale: next2._promo?.vScale ?? 0,
+      vOp: 0
+    } : null;
+
+    let lastT = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(0.032, Math.max(0.001, (now - lastT) / 1000));
+      lastT = now;
+      let settled = true;
+
+      if (next1 && s1 && next1.parentNode === deckStack) {
+        [s1.y, s1.vy] = stepSpring(s1.y, s1.vy, 0, dt, 380, 30);
+        [s1.scale, s1.vScale] = stepSpring(s1.scale, s1.vScale, 1, dt, 380, 30);
+        [s1.opacity, s1.vOp] = stepSpring(s1.opacity, s1.vOp, 1, dt, 380, 32);
+        next1._promo = s1;
+        next1.style.transform = `translate3d(0, ${s1.y.toFixed(2)}px, 0) scale(${s1.scale.toFixed(4)})`;
+        next1.style.opacity = clamp(s1.opacity, 0, 1).toFixed(3);
+        if (Math.abs(s1.y) > 0.2 || Math.abs(1 - s1.scale) > 0.001 || Math.abs(s1.vy) > 1.5) settled = false;
+      }
+
+      if (next2 && s2 && next2.parentNode === deckStack) {
+        [s2.y, s2.vy] = stepSpring(s2.y, s2.vy, 16, dt, 340, 28);
+        [s2.scale, s2.vScale] = stepSpring(s2.scale, s2.vScale, 0.95, dt, 340, 28);
+        [s2.opacity, s2.vOp] = stepSpring(s2.opacity, s2.vOp, 0.72, dt, 340, 30);
+        next2._promo = s2;
+        next2.style.transform = `translate3d(0, ${s2.y.toFixed(2)}px, 0) scale(${s2.scale.toFixed(4)})`;
+        next2.style.opacity = clamp(s2.opacity, 0, 1).toFixed(3);
+        if (Math.abs(s2.y - 16) > 0.2 || Math.abs(0.95 - s2.scale) > 0.001 || Math.abs(s2.vy) > 1.5) settled = false;
+      }
+
+      if (settled) {
+        if (next1) { next1.style.transform = ''; next1.style.opacity = ''; next1.style.transition = ''; next1._promo = null; }
+        if (next2) { next2.style.transform = ''; next2.style.opacity = ''; next2.style.transition = ''; next2._promo = null; }
+        promoteSpringRaf = null;
+        return;
+      }
+      promoteSpringRaf = requestAnimationFrame(tick);
+    };
+    promoteSpringRaf = requestAnimationFrame(tick);
   }
 
   function commitSwipe(direction, physics = null) {
@@ -510,6 +583,7 @@ export function createSwipeDeck(store, callbacks) {
     if (!item) return;
     cancelLoopTimer();
     cancelActiveSpring();
+    cancelPromoteSpring();
     resetDockFeedback();
 
     const topCard = topCardRef || deckStack.querySelector('.swipe-card.depth-0');
@@ -552,16 +626,18 @@ export function createSwipeDeck(store, callbacks) {
       const dx = physics?.dx ?? 0;
       const dy = physics?.dy ?? 0;
       const grabSign = physics?.grabSign ?? 1;
-      const rot = dx * 0.04 * grabSign;
-      const minVx = direction === 'like' ? 1450 : -1450;
+      const rot = dx * ROTATE_FACTOR * grabSign;
+      const minVx = direction === 'like' ? 1280 : -1280;
       const rawVx = (physics?.vx ?? 0) * 1000;
       const vx = direction === 'like' ? Math.max(minVx, rawVx) : Math.min(minVx, rawVx);
       const vy = clamp((physics?.vy ?? -0.15) * 1000, -900, 500);
+      const threshX = window.innerWidth <= 640 ? 64 : 88;
+      const dragProgress = physics?.fromGesture ? Math.min(1, Math.hypot(dx, Math.min(0, dy)) / threshX) : 0;
 
-      promoteStackInPlace();
+      promoteStackInPlace(dragProgress);
       animateFlyOut(topCard, dx, dy, rot, vx, vy, grabSign);
     } else {
-      promoteStackInPlace();
+      promoteStackInPlace(0);
     }
 
     playTopCard();
@@ -571,6 +647,7 @@ export function createSwipeDeck(store, callbacks) {
     if (state.viewMode !== 'swipe' || state.deckHistory.length === 0) return;
     cancelLoopTimer();
     cancelActiveSpring();
+    cancelPromoteSpring();
     const last = state.deckHistory.pop();
     syncUndoBadge();
 
@@ -595,10 +672,10 @@ export function createSwipeDeck(store, callbacks) {
     const old1 = deckStack.querySelector('.swipe-card.depth-1');
     const old0 = deckStack.querySelector('.swipe-card.depth-0');
     if (old2) cleanupCard(old2);
-    if (old1) { old1.classList.remove('depth-1'); old1.classList.add('depth-2'); }
+    if (old1) { old1.classList.remove('depth-1'); old1.classList.add('depth-2'); old1.style.transform = ''; old1.style.opacity = ''; }
     if (old0) {
       if (!old0.dataset.id) cleanupCard(old0);
-      else { old0.classList.remove('depth-0', 'is-playing-card'); old0.classList.add('depth-1'); }
+      else { old0.classList.remove('depth-0', 'is-playing-card'); old0.classList.add('depth-1'); old0.style.transform = ''; old0.style.opacity = ''; }
     }
 
     const restored = buildCardElement(item, 0);
@@ -612,7 +689,7 @@ export function createSwipeDeck(store, callbacks) {
       let vx = 0, vy = 0;
       let opacity = 0.25;
       restored.style.transition = 'none';
-      restored.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${(x * 0.032).toFixed(2)}deg)`;
+      restored.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${(x * ROTATE_FACTOR).toFixed(2)}deg)`;
       restored.style.opacity = String(opacity);
       let lastT = performance.now();
 
@@ -622,7 +699,7 @@ export function createSwipeDeck(store, callbacks) {
         [x, vx] = stepSpring(x, vx, 0, dt, 340, 27);
         [y, vy] = stepSpring(y, vy, 0, dt, 340, 27);
         opacity = Math.min(1, opacity + dt * 6.5);
-        restored.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${(x * 0.032).toFixed(2)}deg)`;
+        restored.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${(x * ROTATE_FACTOR).toFixed(2)}deg)`;
         restored.style.opacity = opacity.toFixed(3);
         if (Math.abs(x) < 0.35 && Math.abs(y) < 0.35 && Math.abs(vx) < 2 && Math.abs(vy) < 2) {
           restored.style.transform = '';
@@ -643,8 +720,8 @@ export function createSwipeDeck(store, callbacks) {
   function resetParallax() {
     const next1 = deckStack.querySelector('.swipe-card.depth-1');
     const next2 = deckStack.querySelector('.swipe-card.depth-2');
-    if (next1) { next1.style.transition = ''; next1.style.transform = ''; next1.style.opacity = ''; }
-    if (next2) { next2.style.transition = ''; next2.style.transform = ''; next2.style.opacity = ''; }
+    if (next1) { next1.style.transition = ''; next1.style.transform = ''; next1.style.opacity = ''; next1._promo = null; }
+    if (next2) { next2.style.transition = ''; next2.style.transform = ''; next2.style.opacity = ''; next2._promo = null; }
     resetDockFeedback();
   }
 
@@ -698,7 +775,7 @@ export function createSwipeDeck(store, callbacks) {
       dx = targetDx;
       dy = targetDy;
 
-      card.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) rotate(${(dx * 0.04 * grabSign).toFixed(2)}deg)`;
+      card.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) rotate(${(dx * ROTATE_FACTOR * grabSign).toFixed(2)}deg)`;
 
       const threshX = window.innerWidth <= 640 ? 64 : 88;
       const threshY = window.innerWidth <= 640 ? 64 : 84;
@@ -729,14 +806,18 @@ export function createSwipeDeck(store, callbacks) {
       // Continuous gesture-driven depth interpolation for underlying cards
       const p = Math.min(1, Math.hypot(dx, Math.min(0, dy)) / threshX);
       if (cachedNext1) {
+        const y1 = 16 * (1 - p), sc1 = 0.95 + 0.05 * p, op1 = 0.72 + 0.28 * p;
+        cachedNext1._promo = { y: y1, scale: sc1, opacity: op1, vy: 0, vScale: 0 };
         cachedNext1.style.transition = 'none';
-        cachedNext1.style.transform = `translate3d(0, ${(16 * (1 - p)).toFixed(2)}px, 0) scale(${(0.95 + 0.05 * p).toFixed(4)})`;
-        cachedNext1.style.opacity = (0.72 + 0.28 * p).toFixed(3);
+        cachedNext1.style.transform = `translate3d(0, ${y1.toFixed(2)}px, 0) scale(${sc1.toFixed(4)})`;
+        cachedNext1.style.opacity = op1.toFixed(3);
       }
       if (cachedNext2) {
+        const y2 = 30 - 14 * p, sc2 = 0.90 + 0.05 * p, op2 = 0.36 + 0.36 * p;
+        cachedNext2._promo = { y: y2, scale: sc2, opacity: op2, vy: 0, vScale: 0 };
         cachedNext2.style.transition = 'none';
-        cachedNext2.style.transform = `translate3d(0, ${(30 - 14 * p).toFixed(2)}px, 0) scale(${(0.90 + 0.05 * p).toFixed(4)})`;
-        cachedNext2.style.opacity = (0.36 + 0.36 * p).toFixed(3);
+        cachedNext2.style.transform = `translate3d(0, ${y2.toFixed(2)}px, 0) scale(${sc2.toFixed(4)})`;
+        cachedNext2.style.opacity = op2.toFixed(3);
       }
     };
 
@@ -769,7 +850,7 @@ export function createSwipeDeck(store, callbacks) {
         [curX, vx] = stepSpring(curX, vx, 0, dt, 420, 28);
         [curY, vy] = stepSpring(curY, vy, 0, dt, 420, 28);
 
-        card.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) rotate(${(curX * 0.04 * grabSign).toFixed(2)}deg)`;
+        card.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) rotate(${(curX * ROTATE_FACTOR * grabSign).toFixed(2)}deg)`;
         const p = Math.min(1, Math.hypot(curX, Math.min(0, curY)) / threshX);
         if (n1) {
           n1.style.transform = `translate3d(0, ${(16 * (1 - p)).toFixed(2)}px, 0) scale(${(0.95 + 0.05 * p).toFixed(4)})`;
@@ -794,9 +875,11 @@ export function createSwipeDeck(store, callbacks) {
 
     card.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
-      if (e.target.closest('.sc-prompt') || e.target.closest('[data-deck-filter]') || e.target.closest('[data-deck-action]') || e.target.closest('[data-spec-popover]')) return;
+      // Direct Manipulation: center .sc-prompt is draggable; only explicit controls opt out
+      if (e.target.closest('[data-deck-filter]') || e.target.closest('[data-deck-action]') || e.target.closest('[data-spec-popover]')) return;
       audioEngine.ensureContext();
       cancelActiveSpring();
+      cancelPromoteSpring();
 
       if (e.target.closest('.sc-wave-wrap')) {
         e.stopPropagation();
@@ -807,6 +890,10 @@ export function createSwipeDeck(store, callbacks) {
         try { card.setPointerCapture(e.pointerId); } catch (_) {}
         return;
       }
+
+      // If interrupting a mid-promotion spring, settle opacity/scale cleanly at pickup
+      card.style.opacity = '1';
+      card._promo = null;
 
       dragging = true; moved = false; crossedDetent = null;
       startX = e.clientX; startY = e.clientY;
@@ -847,9 +934,12 @@ export function createSwipeDeck(store, callbacks) {
       if (!dragging) return;
       dragging = false;
       if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = null; }
+      // Sync final frame displacement before threshold check so fast 1-2 frame flicks never drop dx/dy
+      dx = targetDx;
+      dy = targetDy;
       card.classList.remove('is-dragging');
 
-      const { vx, vy } = velTracker.velocity();
+      const { vx, vy } = velTracker.get();
       const threshX = window.innerWidth <= 640 ? 64 : 88;
       const threshY = window.innerWidth <= 640 ? 64 : 84;
       const flickRight = !cancelled && (dx > threshX || (dx > 28 && vx > 0.55));
@@ -921,6 +1011,7 @@ export function createSwipeDeck(store, callbacks) {
   function render() {
     flyingAnimations.clear();
     cancelActiveSpring();
+    cancelPromoteSpring();
     deckStack.querySelectorAll('.swipe-card').forEach(cleanupCard);
     deckStack.innerHTML = '';
     topCardRef = null;

@@ -56,7 +56,7 @@
   display: flex; flex-direction: column; justify-content: space-between;
 }
 .tile-head-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.tile-title { font-size: 13px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.015em; }
+.tile-title { font-size: 13px; font-weight: 600; line-height: 1.28; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0; }
 .tile.is-playing .tile-title { color: var(--accent); }
 .tile-dur { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-faint); flex-shrink: 0; }
 
@@ -114,32 +114,28 @@
 .tile.is-jump-pulse { animation: jumpPulse 700ms ease-out 1; }
 @keyframes jumpPulse { 0%, 35% { background: var(--accent-soft); border-color: var(--accent); } 100% { background: var(--surface); border-color: var(--card-border); } }
 
-/* Constellation Overlay */
+/* Constellation Overlay (Solid Elevated Cards — No Multi-Card Blur Lag) */
 .cluster-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 35; overflow: hidden; }
 .cluster-backdrop { position: fixed; inset: 0; top: var(--nav-h); pointer-events: auto; }
 .cluster-svg { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
 .cluster-svg line { stroke: var(--accent); stroke-width: 1.15; stroke-opacity: 0.24; }
 .cluster-status-pill {
   position: fixed; top: calc(var(--nav-h) + 14px); left: 50%; transform: translateX(-50%);
-  background: var(--surface-glass-strong); color: var(--ink);
-  backdrop-filter: saturate(200%) blur(28px);
-  -webkit-backdrop-filter: saturate(200%) blur(28px);
+  background: var(--bg-elevated); color: var(--ink);
   border: 0.5px solid var(--card-border);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.14), var(--rim-glass);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.12);
   padding: 8px 16px; border-radius: 999px;
   font-size: 12px; font-weight: 600;
   pointer-events: auto; z-index: 12; display: flex; align-items: center; gap: 14px; white-space: nowrap;
 }
-.cluster-status-pill button { background: none; border: none; color: var(--accent); font-size: 12px; font-weight: 600; cursor: pointer; padding: 0; }
+.cluster-status-pill button { background: none; border: none; color: var(--accent); font-size: 12px; font-weight: 600; cursor: pointer; padding: 4px 2px; }
 .cluster-status-pill button:hover { opacity: 0.72; }
 
 .cluster-tile {
   position: absolute; top: 0; left: 0;
-  background: var(--surface-glass-strong); color: var(--ink);
-  backdrop-filter: saturate(190%) blur(22px);
-  -webkit-backdrop-filter: saturate(190%) blur(22px);
+  background: var(--bg-elevated); color: var(--ink);
   border: 0.5px solid var(--card-border); border-radius: 14px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.11), var(--rim-glass);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.10);
   display: flex; flex-direction: row; align-items: stretch;
   cursor: pointer; pointer-events: auto; overflow: hidden;
   contain: strict; will-change: transform, opacity;

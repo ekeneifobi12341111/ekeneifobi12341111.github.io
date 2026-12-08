@@ -1,5 +1,6 @@
 import { audioEngine } from '../audio/audioEngine.js';
 import { copyTextSafe, triggerBlobDownload, showToast } from '../utils/dom.js';
+import { createVelocityTracker } from '../utils/spring.js';
 
 function fillPill(ctx, x, y, w, h) {
   const r = Math.min(w * 0.5, h * 0.5);
@@ -15,6 +16,9 @@ function fillPill(ctx, x, y, w, h) {
 export function createDetailDrawer(store, callbacks) {
   const { state, getNeighbors } = store;
   const drawer = document.getElementById('detailDrawer');
+  const backdrop = document.getElementById('drawerBackdrop');
+  const sheetHandle = document.getElementById('drawerSheetHandle');
+  const headInfo = drawer?.querySelector('.drawer-head-info');
   const viewport = document.getElementById('viewport');
   const deckStage = document.getElementById('deckStage');
   const atlasStage = document.getElementById('atlasStage');
@@ -33,6 +37,7 @@ export function createDetailDrawer(store, callbacks) {
   let lastProg = 0;
   let scrubbing = false;
   let lastPlayingId = -999;
+  let currentIsSheet = false;
   let canvasDim = { w: 0, h: 0, dpr: 1, rect: null };
   const rowRefs = new Map();
 
@@ -143,6 +148,52 @@ export function createDetailDrawer(store, callbacks) {
     drawStage(lastProg);
   });
 
+  // Drag-down-to-dismiss gesture for Bottom Sheet mode (aligned with swipe-up spatial model)
+  {
+    const sheetVel = createVelocityTracker(75);
+    let draggingSheet = false;
+    let startY = 0;
+    let sheetDy = 0;
+
+    const onSheetDown = (e) => {
+      if (!currentIsSheet || !drawer.classList.contains('open')) return;
+      if (e.target.closest('button')) return;
+      draggingSheet = true;
+      startY = e.clientY;
+      sheetDy = 0;
+      sheetVel.reset(e.clientX, e.clientY, performance.now());
+      drawer.style.transition = 'none';
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+    };
+    const onSheetMove = (e) => {
+      if (!draggingSheet) return;
+      const raw = e.clientY - startY;
+      sheetDy = raw > 0 ? raw : raw * 0.18;
+      sheetVel.add(e.clientX, e.clientY, performance.now());
+      drawer.style.transform = `translate3d(-50%, ${sheetDy.toFixed(1)}px, 0)`;
+    };
+    const onSheetUp = () => {
+      if (!draggingSheet) return;
+      draggingSheet = false;
+      const { vy } = sheetVel.get();
+      drawer.style.transition = '';
+      drawer.style.transform = '';
+      if (sheetDy > 90 || (sheetDy > 30 && vy > 0.5)) {
+        close();
+      }
+    };
+
+    [sheetHandle, headInfo].forEach((el) => {
+      if (!el) return;
+      el.addEventListener('pointerdown', onSheetDown);
+      el.addEventListener('pointermove', onSheetMove);
+      el.addEventListener('pointerup', onSheetUp);
+      el.addEventListener('pointercancel', onSheetUp);
+    });
+  }
+
+  backdrop?.addEventListener('click', () => close());
+
   function renderContent(anchorId) {
     const anchor = state.dataset.items[anchorId];
     stageItem = anchor;
@@ -201,11 +252,24 @@ export function createDetailDrawer(store, callbacks) {
   function open(anchorId) {
     state.lockedAnchorId = anchorId;
     state.mode = 'LOCKED_DETAIL';
+    currentIsSheet = state.viewMode === 'swipe' || window.innerWidth <= 900;
+    drawer.classList.toggle('is-sheet', currentIsSheet);
+    drawer.style.transform = '';
     drawer.classList.add('open');
-    viewport.classList.add('drawer-open');
-    deckStage?.classList.add('drawer-open');
-    atlasStage?.classList.add('drawer-open');
-    callbacks.onDrawerToggle?.(true);
+    backdrop?.classList.toggle('open', currentIsSheet);
+
+    if (currentIsSheet) {
+      viewport.classList.remove('drawer-open');
+      deckStage?.classList.add('sheet-open');
+      deckStage?.classList.remove('drawer-open');
+      atlasStage?.classList.remove('drawer-open');
+    } else {
+      viewport.classList.add('drawer-open');
+      deckStage?.classList.remove('sheet-open', 'drawer-open');
+      atlasStage?.classList.add('drawer-open');
+    }
+
+    callbacks.onDrawerToggle?.(true, currentIsSheet);
     renderContent(anchorId);
     state.playSource = 'click';
     audioEngine.play(state.dataset.items[anchorId]);
@@ -214,10 +278,12 @@ export function createDetailDrawer(store, callbacks) {
   function close() {
     state.lockedAnchorId = null;
     drawer.classList.remove('open');
+    drawer.style.transform = '';
+    backdrop?.classList.remove('open');
     viewport.classList.remove('drawer-open');
-    deckStage?.classList.remove('drawer-open');
+    deckStage?.classList.remove('drawer-open', 'sheet-open');
     atlasStage?.classList.remove('drawer-open');
-    callbacks.onDrawerToggle?.(false);
+    callbacks.onDrawerToggle?.(false, currentIsSheet);
     if (state.mode === 'LOCKED_DETAIL') state.mode = 'IDLE';
   }
 
