@@ -1,6 +1,17 @@
 import { audioEngine } from '../audio/audioEngine.js';
 import { copyTextSafe, triggerBlobDownload, showToast } from '../utils/dom.js';
 
+function fillPill(ctx, x, y, w, h) {
+  const r = Math.min(w * 0.5, h * 0.5);
+  if (ctx.roundRect) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
+  } else {
+    ctx.fillRect(x, y, w, h);
+  }
+}
+
 export function createDetailDrawer(store, callbacks) {
   const { state, getNeighbors } = store;
   const drawer = document.getElementById('detailDrawer');
@@ -52,37 +63,40 @@ export function createDetailDrawer(store, callbacks) {
     if (!w || !h) return;
     ctx.clearRect(0, 0, w, h);
 
-    // 48-bar mirrored specimen waveform (batched into 2 fillStyle passes)
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const unplayedColor = dark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(29, 29, 31, 0.16)';
+    const playedColor = dark ? '#0A84FF' : '#007AFF';
+
     const bars = 48;
     const bw = w / bars;
-    const barW = Math.max(1.5, bw - 3 * dpr);
-    const padX = 1.5 * dpr;
+    const barW = Math.max(2 * dpr, bw * 0.52);
+    const padX = (bw - barW) * 0.5;
     const activeBars = progress > 0 ? Math.floor(progress * bars) : -1;
     const srcBars = stageItem ? stageItem.bars : [35, 50, 70, 45, 65, 80, 55, 40, 60, 50, 75, 45];
     const srcLen = srcBars.length;
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.fillStyle = unplayedColor;
     for (let i = activeBars + 1; i < bars; i++) {
       const env = srcBars[i % srcLen] / 100;
       const bh = Math.max(5 * dpr, env * h * 0.72);
-      ctx.fillRect(i * bw + padX, (h - bh) * 0.5, barW, bh);
+      fillPill(ctx, i * bw + padX, (h - bh) * 0.5, barW, bh);
     }
     if (activeBars >= 0) {
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = playedColor;
       const maxI = Math.min(bars - 1, activeBars);
       for (let i = 0; i <= maxI; i++) {
         const env = srcBars[i % srcLen] / 100;
         const bh = Math.max(5 * dpr, env * h * 0.72);
-        ctx.fillRect(i * bw + padX, (h - bh) * 0.5, barW, bh);
+        fillPill(ctx, i * bw + padX, (h - bh) * 0.5, barW, bh);
       }
     }
 
     if (progress > 0) {
-      ctx.fillStyle = '#FF4D00';
-      ctx.fillRect(w * progress, 0, 1.5 * dpr, h);
+      ctx.fillStyle = playedColor;
+      fillPill(ctx, w * progress, 4 * dpr, 2 * dpr, h - 8 * dpr);
     }
     if (hoverRatio !== null) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.fillStyle = dark ? 'rgba(255, 255, 255, 0.45)' : 'rgba(29, 29, 31, 0.35)';
       ctx.fillRect(w * hoverRatio, 0, 1 * dpr, h);
     }
   }
@@ -133,11 +147,11 @@ export function createDetailDrawer(store, callbacks) {
     const anchor = state.dataset.items[anchorId];
     stageItem = anchor;
     lastPlayingId = -999;
-    kicker.textContent = state.dimension === 'topic' ? `题材 / ${anchor.topicName}`
-      : state.dimension === 'voice' ? `声线 / ${anchor.voiceName}`
-      : `博主与来源 / ${anchor.sourceEntity}`;
+    kicker.textContent = state.dimension === 'topic' ? `题材 · ${anchor.topicName}`
+      : state.dimension === 'voice' ? `声线 · ${anchor.voiceName}`
+      : `来源 · ${anchor.sourceEntity}`;
     titleEl.textContent = `${anchor.code}  ${anchor.title}`;
-    metaEl.innerHTML = `<span>${anchor.sourceEntity}</span><span>F0 ${anchor.f0}Hz · DYN ${anchor.dyn}</span><span>复刻分 ${anchor.cr}</span><span>MOS ${anchor.dnsmos}</span>`;
+    metaEl.innerHTML = `<span>${anchor.sourceEntity}</span><span>F0 ${anchor.f0}Hz · 表现力 ${anchor.dyn}</span><span>复刻分 ${anchor.cr}</span><span>MOS ${anchor.dnsmos}</span>`;
 
     const ids = [anchorId, ...getNeighbors(anchorId)];
     listEl.innerHTML = '';
@@ -156,7 +170,7 @@ export function createDetailDrawer(store, callbacks) {
           <div class="d-item-name" data-action="play">${item.title}</div>
           <div class="d-item-id">${item.code} · ${item.duration_str}</div>
         </div>
-        <div class="d-item-meta"><span>${item.sourceEntity}</span><span>${item.voiceName}</span><span>DNSMOS ${item.dnsmos}</span><span>${item.platform} ${item.year}</span></div>
+        <div class="d-item-meta"><span>${item.sourceEntity}</span><span>${item.voiceName}</span><span>MOS ${item.dnsmos}</span><span>${item.platform} ${item.year}</span></div>
         <div class="d-prompt">${item.prompt_text}</div>
         <div class="d-actions">
           <div class="d-actions-primary">
@@ -228,7 +242,7 @@ export function createDetailDrawer(store, callbacks) {
       showToast(st ? `★ 已贴小星星：${item.code}` : `☆ 已取消星标：${item.code}`);
     } else if (act === 'copy') {
       await copyTextSafe(item.prompt_text);
-      showToast(`已复制 ${item.code} prompt_text`);
+      showToast(`已复制 ${item.code} 台词`);
     } else if (act === 'wav') {
       btn.textContent = '...';
       try {
@@ -242,7 +256,6 @@ export function createDetailDrawer(store, callbacks) {
     }
   });
 
-  // Zero-querySelectorAll 120fps Audio Sync
   function syncAudio({ playingId, progress }) {
     if (state.mode !== 'LOCKED_DETAIL') return;
     const p = playingId !== null ? Math.max(0, Math.min(1, progress)) : 0;
@@ -267,7 +280,7 @@ export function createDetailDrawer(store, callbacks) {
           const pItem = state.dataset.items[playingId];
           stageItem = pItem;
           nowPlayingEl.style.display = 'block';
-          nowPlayingEl.textContent = `▶ 正在试听：#${pItem.code} ${pItem.title}`;
+          nowPlayingEl.textContent = `正在试听：#${pItem.code} ${pItem.title}`;
         } else {
           if (state.lockedAnchorId !== null) stageItem = state.dataset.items[state.lockedAnchorId];
           nowPlayingEl.style.display = 'none';

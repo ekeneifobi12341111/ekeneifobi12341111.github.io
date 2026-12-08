@@ -12,7 +12,6 @@ export function createVoiceAtlas(store, callbacks) {
   const metaEl = document.getElementById('atlasMeta');
   const ctx = canvas?.getContext('2d');
 
-  // Offscreen static backdrop canvas: caches axes + all 10,000 luminous dots -> 0.1ms GPU blit!
   const baseCanvas = document.createElement('canvas');
   const baseCtx = baseCanvas.getContext('2d');
 
@@ -117,11 +116,11 @@ export function createVoiceAtlas(store, callbacks) {
     baseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     baseCtx.clearRect(0, 0, width, height);
 
-    // Subtle engineering grid + axis ticks
-    baseCtx.strokeStyle = dark ? 'rgba(255,255,255,0.08)' : 'rgba(17,17,19,0.08)';
+    // Apple Health / Weather ultra-clean hairline axes
+    baseCtx.strokeStyle = dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
     baseCtx.lineWidth = 1;
-    baseCtx.font = '10px "JetBrains Mono", monospace';
-    baseCtx.fillStyle = dark ? 'rgba(255,255,255,0.48)' : 'rgba(17,17,19,0.48)';
+    baseCtx.font = '500 10.5px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+    baseCtx.fillStyle = dark ? 'rgba(255,255,255,0.45)' : 'rgba(29,29,31,0.45)';
 
     const f0Ticks = [80, 120, 160, 200, 240, 280, 320];
     baseCtx.beginPath();
@@ -129,65 +128,65 @@ export function createVoiceAtlas(store, callbacks) {
       const t = (hz - 70) / (340 - 70);
       const x = PAD.left + t * plotW;
       baseCtx.moveTo(x, PAD.top); baseCtx.lineTo(x, PAD.top + plotH);
-      baseCtx.fillText(`${hz}Hz`, x - 14, PAD.top + plotH + 16);
+      baseCtx.fillText(`${hz}Hz`, x - 14, PAD.top + plotH + 17);
     }
     const dynTicks = [0, 25, 50, 75, 100];
     for (const d of dynTicks) {
       const y = PAD.top + (1 - d / 100) * plotH;
       baseCtx.moveTo(PAD.left, y); baseCtx.lineTo(PAD.left + plotW, y);
-      baseCtx.fillText(`${d}`, 18, y + 3);
+      baseCtx.fillText(`${d}`, 20, y + 3);
     }
     baseCtx.stroke();
 
-    baseCtx.fillStyle = dark ? 'rgba(255,255,255,0.62)' : 'rgba(17,17,19,0.62)';
-    baseCtx.fillText('基频 F0 (男声 ← → 女声)', PAD.left + plotW * 0.5 - 66, height - 10);
-    baseCtx.fillText('表现力 DYN', 8, 16);
+    baseCtx.fillStyle = dark ? 'rgba(255,255,255,0.58)' : 'rgba(29,29,31,0.55)';
+    baseCtx.fillText('基频 F0（男声 ← → 女声）', PAD.left + plotW * 0.5 - 64, height - 10);
+    baseCtx.fillText('表现力', 12, 17);
 
     const { columns } = state.dataset;
     const ids = state.filteredIds;
     const n = state.filteredCount;
     const starred = state.starSync.myStarred;
 
-    // Batch 1: base points
-    baseCtx.fillStyle = dark ? 'rgba(244,245,247,0.32)' : 'rgba(17,17,19,0.26)';
+    // Batch 1: smooth circular base points
+    baseCtx.fillStyle = dark ? 'rgba(255,255,255,0.24)' : 'rgba(29,29,31,0.20)';
+    baseCtx.beginPath();
     for (let k = 0; k < n; k++) {
       const id = ids[k];
       if (columns.cr[id] >= 85 || starred.has(id)) continue;
       const x = PAD.left + columns.x[id] * plotW;
       const y = PAD.top + (1 - columns.y[id]) * plotH;
-      baseCtx.fillRect(x - 1.4, y - 1.4, 2.8, 2.8);
+      baseCtx.moveTo(x + 1.8, y);
+      baseCtx.arc(x, y, 1.8, 0, Math.PI * 2);
     }
-    // Batch 2: high clone-recommendation (cr >= 85) with subtle emerald glow
-    baseCtx.fillStyle = 'rgba(16,185,129,0.16)';
+    baseCtx.fill();
+
+    // Batch 2: Apple Green high clone-recommendation (cr >= 85)
+    baseCtx.fillStyle = dark ? 'rgba(48, 209, 88, 0.78)' : 'rgba(52, 199, 89, 0.72)';
+    baseCtx.beginPath();
     for (let k = 0; k < n; k++) {
       const id = ids[k];
       if (columns.cr[id] < 85 || starred.has(id)) continue;
       const x = PAD.left + columns.x[id] * plotW;
       const y = PAD.top + (1 - columns.y[id]) * plotH;
-      baseCtx.fillRect(x - 4, y - 4, 8, 8);
+      baseCtx.moveTo(x + 2.4, y);
+      baseCtx.arc(x, y, 2.4, 0, Math.PI * 2);
     }
-    baseCtx.fillStyle = '#10B981';
-    for (let k = 0; k < n; k++) {
-      const id = ids[k];
-      if (columns.cr[id] < 85 || starred.has(id)) continue;
-      const x = PAD.left + columns.x[id] * plotW;
-      const y = PAD.top + (1 - columns.y[id]) * plotH;
-      baseCtx.fillRect(x - 1.9, y - 1.9, 3.8, 3.8);
-    }
-    // Batch 3: starred points with luminous amber ring
+    baseCtx.fill();
+
+    // Batch 3: Apple Amber starred points
     for (const id of starred) {
       if (id >= columns.x.length) continue;
       const x = PAD.left + columns.x[id] * plotW;
       const y = PAD.top + (1 - columns.y[id]) * plotH;
-      baseCtx.fillStyle = 'rgba(245, 158, 11, 0.24)';
+      baseCtx.fillStyle = 'rgba(255, 159, 10, 0.22)';
       baseCtx.beginPath(); baseCtx.arc(x, y, 7.5, 0, Math.PI * 2); baseCtx.fill();
-      baseCtx.fillStyle = '#F59E0B';
+      baseCtx.fillStyle = dark ? '#FFD60A' : '#FF9F0A';
       baseCtx.beginPath(); baseCtx.arc(x, y, 4.2, 0, Math.PI * 2); baseCtx.fill();
     }
 
     baseCtx.restore();
     if (metaEl) {
-      metaEl.textContent = `${n.toLocaleString()} 条声线 · 筛选 ${state.lastFilterMs.toFixed(2)}ms · 绿点=高复刻分(≥85) · 悬停预热 Range`;
+      metaEl.textContent = `${n.toLocaleString()} 条声线 · 筛选 ${state.lastFilterMs.toFixed(2)}ms · 绿点为高复刻分 (≥85)`;
     }
   }
 
@@ -207,6 +206,7 @@ export function createVoiceAtlas(store, callbacks) {
 
     if (focusId >= 0 && focusId < columns.x.length) {
       const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const accent = dark ? '#0A84FF' : '#007AFF';
       const [tx, ty] = toScreen(columns.x[focusId], columns.y[focusId]);
       if (!hasFocusPos) {
         animFocusX = tx; animFocusY = ty; hasFocusPos = true;
@@ -219,18 +219,18 @@ export function createVoiceAtlas(store, callbacks) {
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Luminous radial spotlight around active voice
-      const spot = ctx.createRadialGradient(animFocusX, animFocusY, 4, animFocusX, animFocusY, 72);
-      spot.addColorStop(0, 'rgba(255, 77, 0, 0.22)');
-      spot.addColorStop(1, 'rgba(255, 77, 0, 0)');
+      // Soft Apple Blue spotlight halo
+      const spot = ctx.createRadialGradient(animFocusX, animFocusY, 4, animFocusX, animFocusY, 68);
+      spot.addColorStop(0, dark ? 'rgba(10, 132, 255, 0.24)' : 'rgba(0, 122, 255, 0.16)');
+      spot.addColorStop(1, 'rgba(0, 122, 255, 0)');
       ctx.fillStyle = spot;
       ctx.beginPath();
-      ctx.arc(animFocusX, animFocusY, 72, 0, Math.PI * 2);
+      ctx.arc(animFocusX, animFocusY, 68, 0, Math.PI * 2);
       ctx.fill();
 
-      // Top-16 Constellation energy rays
+      // Top-16 Constellation rays
       const neighbors = getNeighbors(focusId);
-      ctx.strokeStyle = 'rgba(255, 77, 0, 0.42)';
+      ctx.strokeStyle = dark ? 'rgba(10, 132, 255, 0.38)' : 'rgba(0, 122, 255, 0.32)';
       ctx.lineWidth = 1.1;
       ctx.beginPath();
       for (let i = 0; i < neighbors.length; i++) {
@@ -241,31 +241,25 @@ export function createVoiceAtlas(store, callbacks) {
       }
       ctx.stroke();
 
-      ctx.fillStyle = '#FF4D00';
+      ctx.fillStyle = accent;
       for (let i = 0; i < neighbors.length; i++) {
         const nid = neighbors[i];
         const [nx, ny] = toScreen(columns.x[nid], columns.y[nid]);
         ctx.beginPath(); ctx.arc(nx, ny, 3.2, 0, Math.PI * 2); ctx.fill();
       }
 
-      // Dual concentric radar pulse rings
-      const pulse = state.playingId === focusId ? lastAudioLevel : 0.16;
-      ctx.strokeStyle = `rgba(255, 77, 0, ${(0.28 + pulse * 0.45).toFixed(3)})`;
+      // Soft concentric breathing rings
+      const pulse = state.playingId === focusId ? lastAudioLevel : 0.14;
+      ctx.strokeStyle = dark ? `rgba(10, 132, 255, ${(0.28 + pulse * 0.42).toFixed(3)})` : `rgba(0, 122, 255, ${(0.24 + pulse * 0.38).toFixed(3)})`;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(animFocusX, animFocusY, 10 + pulse * 14, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.strokeStyle = `rgba(255, 77, 0, ${(0.14 + pulse * 0.22).toFixed(3)})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(animFocusX, animFocusY, 18 + pulse * 24, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.fillStyle = '#FF4D00';
-      ctx.beginPath(); ctx.arc(animFocusX, animFocusY, 6.2, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = dark ? '#111113' : '#FFFFFF';
-      ctx.lineWidth = 2;
+      ctx.fillStyle = accent;
+      ctx.beginPath(); ctx.arc(animFocusX, animFocusY, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = dark ? '#1C1C1E' : '#FFFFFF';
+      ctx.lineWidth = 2.2;
       ctx.stroke();
       ctx.restore();
     } else {
@@ -312,8 +306,8 @@ export function createVoiceAtlas(store, callbacks) {
     if (tip) {
       if (hit >= 0) {
         const it = state.dataset.items[hit];
-        tipTargetX = Math.min(width - 238, Math.max(12, clientX - stageRect.left + 14));
-        tipTargetY = Math.max(12, clientY - stageRect.top - 68);
+        tipTargetX = Math.min(width - 244, Math.max(12, clientX - stageRect.left + 14));
+        tipTargetY = Math.max(12, clientY - stageRect.top - 72);
         if (!tipVisible) {
           tipX = tipTargetX;
           tipY = tipTargetY;
@@ -324,7 +318,7 @@ export function createVoiceAtlas(store, callbacks) {
           lastTipId = hit;
           tip.innerHTML = `
             <div class="at-title">#${it.code} ${it.title}</div>
-            <div class="at-meta">F0 ${it.f0}Hz · DYN ${it.dyn} · CR ${it.cr} · MOS ${it.mos}</div>
+            <div class="at-meta">F0 ${it.f0}Hz · 表现力 ${it.dyn} · 复刻 ${it.cr} · MOS ${it.mos}</div>
             <div class="at-bars">
               <span class="at-bar" title="表现力"><i style="width:${Math.min(100, it.dyn)}%"></i></span>
               <span class="at-bar cr" title="复刻分"><i style="width:${Math.min(100, it.cr)}%"></i></span>

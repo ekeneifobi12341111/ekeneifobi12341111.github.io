@@ -5,14 +5,14 @@ import { stepSpring, createVelocityTracker } from '../utils/spring.js';
 
 const DIM_SHORT = { topic: '按题材', voice: '按声线', source: '按博主' };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const WAVE_COUNT = 64;
+const WAVE_COUNT = 60;
 
 function fmtSec(ms, ratio) {
   const sec = ((ms / 1000) * clamp(ratio, 0, 1)).toFixed(1);
   return `${sec.padStart(4, '0')}s`;
 }
 
-// Precompute 64-bar normalized amplitudes once per item (zero Math.sin() in 120fps loop)
+// Precompute 60-bar normalized amplitudes once per item
 const waveProfileCache = new WeakMap();
 function getWaveProfile(item) {
   let profile = waveProfileCache.get(item);
@@ -37,7 +37,7 @@ function getWaveProfile(item) {
 function measureCanvas(canvas) {
   const rect = canvas.getBoundingClientRect();
   const cssW = Math.max(120, rect.width || 360);
-  const cssH = Math.max(44, rect.height || 74);
+  const cssH = Math.max(44, rect.height || 76);
   const dpr = window.devicePixelRatio || 1;
   const w = Math.round(cssW * dpr);
   const h = Math.round(cssH * dpr);
@@ -49,6 +49,18 @@ function measureCanvas(canvas) {
   return canvas._dim;
 }
 
+function fillPill(ctx, x, y, w, h) {
+  const r = Math.min(w * 0.5, h * 0.5);
+  if (ctx.roundRect) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
+  } else {
+    ctx.fillRect(x, y, w, h);
+  }
+}
+
+// Apple Voice Memos / Podcasts Rounded-Pill Waveform (Light & Dark Native)
 function drawWaveCanvas(canvas, item, progress = 0, bins = null, level = 0) {
   if (!canvas || !item) return;
   const dim = canvas._dim || measureCanvas(canvas);
@@ -58,68 +70,63 @@ function drawWaveCanvas(canvas, item, progress = 0, bins = null, level = 0) {
   if (!ctx) return;
   ctx.clearRect(0, 0, w, h);
 
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
   const step = w / WAVE_COUNT;
-  const barW = Math.max(1.8 * dpr, step * 0.54);
+  const barW = Math.max(2.2 * dpr, step * 0.52);
   const barOffset = (step - barW) * 0.5;
   const midY = h * 0.5;
   const playedIdx = progress > 0 ? Math.floor(progress * WAVE_COUNT) : -1;
   const profile = getWaveProfile(item);
   const hasBins = Boolean(bins && bins.length > 0 && progress > 0);
 
-  // Center baseline hair-rule
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
-  ctx.fillRect(0, midY - 0.5 * dpr, w, 1 * dpr);
+  const unplayedColor = dark ? 'rgba(255, 255, 255, 0.20)' : 'rgba(29, 29, 31, 0.13)';
+  const playedColor = dark ? '#0A84FF' : '#007AFF';
+  const activeTipColor = dark ? '#5AC8FA' : '#389BFF';
 
-  // Unplayed waveform bars
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+  // Unplayed rounded pills
+  ctx.fillStyle = unplayedColor;
   for (let i = playedIdx + 1; i < WAVE_COUNT; i++) {
     let amp = profile[i];
     if (hasBins) {
       const dist = i - playedIdx;
-      if (dist <= 6) {
+      if (dist <= 5) {
         const fft = bins[(i * 2) % Math.min(32, bins.length)] / 255;
-        amp = clamp(amp * (0.9 + fft * 0.28 * (1 - dist / 7)), 0.14, 0.98);
+        amp = clamp(amp * (0.9 + fft * 0.25 * (1 - dist / 6)), 0.14, 0.96);
       }
     }
-    const barH = Math.max(4 * dpr, amp * h * 0.84);
-    ctx.fillRect(i * step + barOffset, midY - barH * 0.5, barW, barH);
+    const barH = Math.max(5 * dpr, amp * h * 0.84);
+    fillPill(ctx, i * step + barOffset, midY - barH * 0.5, barW, barH);
   }
 
-  // Played waveform bars with luminous white-to-orange energy near playhead
+  // Played rounded pills (Apple Blue + live FFT modulation near playhead)
   if (playedIdx >= 0) {
     const maxI = Math.min(WAVE_COUNT - 1, playedIdx);
-    const tailStart = Math.max(0, maxI - 7);
+    const tailStart = Math.max(0, maxI - 6);
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.fillStyle = playedColor;
     for (let i = 0; i < tailStart; i++) {
-      const barH = Math.max(4 * dpr, profile[i] * h * 0.84);
-      ctx.fillRect(i * step + barOffset, midY - barH * 0.5, barW, barH);
+      const barH = Math.max(5 * dpr, profile[i] * h * 0.84);
+      fillPill(ctx, i * step + barOffset, midY - barH * 0.5, barW, barH);
     }
 
-    // Active orange-white tip bars dance live with FFT spectrum
     for (let i = tailStart; i <= maxI; i++) {
       let amp = profile[i];
       if (hasBins) {
         const fft = bins[(i * 2) % Math.min(32, bins.length)] / 255;
-        amp = clamp(amp * (0.78 + fft * 0.52 + level * 0.18), 0.16, 0.98);
+        amp = clamp(amp * (0.8 + fft * 0.45 + level * 0.16), 0.16, 0.98);
       }
       const heat = (i - tailStart + 1) / Math.max(1, maxI - tailStart + 1);
-      ctx.fillStyle = heat > 0.58 ? '#FF5A14' : '#FFB088';
-      const barH = Math.max(5 * dpr, amp * h * 0.88);
-      ctx.fillRect(i * step + barOffset, midY - barH * 0.5, barW, barH);
+      ctx.fillStyle = heat > 0.65 ? activeTipColor : playedColor;
+      const barH = Math.max(6 * dpr, amp * h * 0.88);
+      fillPill(ctx, i * step + barOffset, midY - barH * 0.5, barW, barH);
     }
   }
 
-  // Signal Orange Playhead Needle + Luminous Tip Dot
+  // Clean Rounded Playhead Needle
   if (progress > 0) {
-    const px = clamp(w * progress, 0, w - 2 * dpr);
-    ctx.fillStyle = 'rgba(255, 77, 0, 0.28)';
-    ctx.fillRect(px - 2.5 * dpr, 0, 6.5 * dpr, h);
-    ctx.fillStyle = '#FF4D00';
-    ctx.fillRect(px, 0, 1.8 * dpr, h);
-    ctx.beginPath();
-    ctx.arc(px + 0.9 * dpr, 3.2 * dpr, 2.8 * dpr, 0, Math.PI * 2);
-    ctx.fill();
+    const px = clamp(w * progress, 0, w - 2.2 * dpr);
+    ctx.fillStyle = playedColor;
+    fillPill(ctx, px, 2 * dpr, 2.2 * dpr, h - 4 * dpr);
   }
 }
 
@@ -266,21 +273,21 @@ export function createSwipeDeck(store, callbacks) {
         <span class="sc-spec-id"><span class="sc-live-led"></span>#${item.code}</span>
         <span class="sc-spec-metrics">
           <span class="sc-metric-pill" title="基频 F0">${item.f0}Hz</span>
-          <span class="sc-metric-pill ${hiCr ? 'is-hi-cr' : ''}" title="声音复刻推荐分">CR ${item.cr}</span>
-          <span>${qcDot}MOS ${item.dnsmos}</span>
+          <span class="sc-metric-pill ${hiCr ? 'is-hi-cr' : ''}" title="声音复刻推荐分">复刻 ${item.cr}</span>
+          <span>${qcDot}${item.dnsmos}</span>
         </span>
       </div>
       <div class="sc-progress-track"><div class="sc-progress-fill"></div></div>
-      <div class="swipe-stamp stamp-like">[ ★ STARRED ]</div>
-      <div class="swipe-stamp stamp-pass">[ ✕ PASS ]</div>
-      <div class="swipe-stamp stamp-sim">[ ↑ CLUSTER · 16 ]</div>
+      <div class="swipe-stamp stamp-like">★ 已贴星</div>
+      <div class="swipe-stamp stamp-pass">跳过</div>
+      <div class="swipe-stamp stamp-sim">↑ 相似 16 条</div>
       <div class="sc-visual">
         <button class="sc-center-play ${awaiting ? 'is-awaiting' : ''}" type="button" data-deck-action="play" aria-label="播放">
           <span class="sc-play-halo" aria-hidden="true"></span>
           <span class="sc-play-icon">${isPlaying ? STOP_SVG : PLAY_SVG}</span>
         </button>
-        <div class="sc-unlock-tip ${awaiting ? '' : 'hidden'}">点击卡片或按 Space 开启试听流</div>
-        <div class="sc-wave-wrap" title="按住左右拖动或点击精调播放位置">
+        <div class="sc-unlock-tip ${awaiting ? '' : 'hidden'}">轻点卡片或按空格开启试听</div>
+        <div class="sc-wave-wrap" title="拖动或点击波形调整播放位置">
           <canvas class="sc-wave-canvas"></canvas>
           <div class="sc-wave-ticks">
             <span class="sc-tick-cur">00.0s</span>
@@ -349,7 +356,7 @@ export function createSwipeDeck(store, callbacks) {
 
   function renderEmptyCard() {
     topCardRef = null;
-    deckStack.innerHTML = '<div class="swipe-card depth-0" style="align-items:center;justify-content:center;cursor:default;"><div style="font-family:var(--font-mono);color:rgba(255,255,255,0.65);">已划完当前筛选池全部音频</div></div>';
+    deckStack.innerHTML = '<div class="swipe-card depth-0" style="align-items:center;justify-content:center;cursor:default;"><div style="font-size:14px;color:var(--ink-muted);">已浏览完当前筛选池全部声音</div></div>';
   }
 
   function animateFlyOut(card, startX, startY, startRot, vxPxPerSec, vyPxPerSec, grabSign) {
@@ -558,7 +565,7 @@ export function createSwipeDeck(store, callbacks) {
     }
 
     playTopCard();
-    showToast(`↺ 已撤回至 #${item.code} ${item.title}`);
+    showToast(`已撤回至 #${item.code} ${item.title}`);
   }
 
   function resetParallax() {
@@ -572,6 +579,15 @@ export function createSwipeDeck(store, callbacks) {
   function clearUnlockHint() {
     deckStack.querySelectorAll('.sc-center-play.is-awaiting').forEach((el) => el.classList.remove('is-awaiting'));
     deckStack.querySelectorAll('.sc-unlock-tip').forEach((el) => el.classList.add('hidden'));
+  }
+
+  function redrawWaves() {
+    deckStack.querySelectorAll('.swipe-card').forEach((card) => {
+      const r = card._refs;
+      if (r?.waveCanvas && r?.item) {
+        drawWaveCanvas(r.waveCanvas, r.item, state.playingId === r.id ? lastProgress : 0);
+      }
+    });
   }
 
   function attachGestures(card, item) {
@@ -641,13 +657,13 @@ export function createSwipeDeck(store, callbacks) {
       const p = Math.min(1, Math.hypot(dx, Math.min(0, dy)) / threshX);
       if (cachedNext1) {
         cachedNext1.style.transition = 'none';
-        cachedNext1.style.transform = `translate3d(0, ${(14 * (1 - p)).toFixed(2)}px, 0) scale(${(0.955 + 0.045 * p).toFixed(4)})`;
-        cachedNext1.style.opacity = (0.76 + 0.24 * p).toFixed(3);
+        cachedNext1.style.transform = `translate3d(0, ${(16 * (1 - p)).toFixed(2)}px, 0) scale(${(0.95 + 0.05 * p).toFixed(4)})`;
+        cachedNext1.style.opacity = (0.72 + 0.28 * p).toFixed(3);
       }
       if (cachedNext2) {
         cachedNext2.style.transition = 'none';
-        cachedNext2.style.transform = `translate3d(0, ${(26 - 12 * p).toFixed(2)}px, 0) scale(${(0.91 + 0.045 * p).toFixed(4)})`;
-        cachedNext2.style.opacity = (0.42 + 0.34 * p).toFixed(3);
+        cachedNext2.style.transform = `translate3d(0, ${(30 - 14 * p).toFixed(2)}px, 0) scale(${(0.90 + 0.05 * p).toFixed(4)})`;
+        cachedNext2.style.opacity = (0.38 + 0.34 * p).toFixed(3);
       }
     };
 
@@ -683,12 +699,12 @@ export function createSwipeDeck(store, callbacks) {
         card.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) rotate(${(curX * 0.04 * grabSign).toFixed(2)}deg)`;
         const p = Math.min(1, Math.hypot(curX, Math.min(0, curY)) / threshX);
         if (n1) {
-          n1.style.transform = `translate3d(0, ${(14 * (1 - p)).toFixed(2)}px, 0) scale(${(0.955 + 0.045 * p).toFixed(4)})`;
-          n1.style.opacity = (0.76 + 0.24 * p).toFixed(3);
+          n1.style.transform = `translate3d(0, ${(16 * (1 - p)).toFixed(2)}px, 0) scale(${(0.95 + 0.05 * p).toFixed(4)})`;
+          n1.style.opacity = (0.72 + 0.28 * p).toFixed(3);
         }
         if (n2) {
-          n2.style.transform = `translate3d(0, ${(26 - 12 * p).toFixed(2)}px, 0) scale(${(0.91 + 0.045 * p).toFixed(4)})`;
-          n2.style.opacity = (0.42 + 0.34 * p).toFixed(3);
+          n2.style.transform = `translate3d(0, ${(30 - 14 * p).toFixed(2)}px, 0) scale(${(0.90 + 0.05 * p).toFixed(4)})`;
+          n2.style.opacity = (0.38 + 0.34 * p).toFixed(3);
         }
 
         if (Math.abs(curX) < 0.3 && Math.abs(curY) < 0.3 && Math.abs(vx) < 2 && Math.abs(vy) < 2) {
@@ -776,7 +792,7 @@ export function createSwipeDeck(store, callbacks) {
         const act = btn ? btn.dataset.deckAction : 'play';
         if (act === 'copy') {
           await copyTextSafe(item.prompt_text);
-          showToast(`已复制 ${item.code} prompt_text`);
+          showToast(`已复制 ${item.code} 台词`);
         } else if (act === 'cluster') {
           callbacks.onOpenSimilar(item.id);
         } else {
@@ -851,7 +867,6 @@ export function createSwipeDeck(store, callbacks) {
     preloadUpcoming();
   }
 
-  // Zero-Reflow 120fps Live Audio-Reactive Sync (Spectrum + Stage Spotlight + GPU Halo)
   function syncAudio({ playingId, progress, level, bins }) {
     if (state.viewMode !== 'swipe') return;
     const topCard = topCardRef || deckStack.querySelector('.swipe-card.depth-0');
@@ -877,9 +892,9 @@ export function createSwipeDeck(store, callbacks) {
 
     if (r.playHalo) {
       if (active) {
-        const s = (1 + level * 0.5).toFixed(3);
+        const s = (1 + level * 0.48).toFixed(3);
         r.playHalo.style.transform = `scale(${s})`;
-        r.playHalo.style.opacity = (0.24 + level * 0.56).toFixed(3);
+        r.playHalo.style.opacity = (0.24 + level * 0.52).toFixed(3);
       } else if (r.lastProgress !== 0) {
         r.playHalo.style.transform = 'scale(1)';
         r.playHalo.style.opacity = '0';
@@ -915,7 +930,7 @@ export function createSwipeDeck(store, callbacks) {
   });
 
   return {
-    render, playTopCard, commitSwipe, undoSwipe, syncAudio,
+    render, playTopCard, commitSwipe, undoSwipe, syncAudio, redrawWaves,
     syncUndoBadge, cancelPendingSwipe, clearUnlockHint, getDeckItem,
     setManualPause: (v) => { userPausedManually = v; if (v) cancelLoopTimer(); }
   };

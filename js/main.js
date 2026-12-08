@@ -233,7 +233,7 @@ async function bootstrap() {
     const resetChip = document.createElement('button');
     resetChip.type = 'button';
     resetChip.className = 'dia-bracket';
-    resetChip.textContent = '[ 清空 ]';
+    resetChip.textContent = '清空';
     resetChip.addEventListener('click', resetAllFilters);
     frag.appendChild(resetChip);
     activeChipsEl.appendChild(frag);
@@ -446,14 +446,14 @@ async function bootstrap() {
   document.getElementById('btnExportTtsZip')?.addEventListener('click', async (e) => {
     if (starSync.myStarred.size === 0) { showToast('请先贴星勾选心仪声线再打包导出'); return; }
     const btn = e.currentTarget;
-    btn.textContent = '[ 打包中... ]';
+    btn.textContent = '打包中...';
     try {
       const items = Array.from(starSync.myStarred).sort((a, b) => a - b).map((id) => dataset.items[id]);
       const zip = await buildTtsZipPack(items, audioEngine);
       triggerBlobDownload(zip, `tts_voice_pack_${items.length}.zip`);
       showToast(`已打包 ${items.length} 条音频 + CosyVoice/F5/Fish 清单`);
       setPrefsOpen(false);
-    } finally { btn.textContent = '[ 导出 TTS 包 (.zip) ]'; }
+    } finally { btn.textContent = '导出 TTS 包 (.zip)'; }
   });
 
   // Theme toggle
@@ -468,6 +468,8 @@ async function bootstrap() {
     document.documentElement.setAttribute('data-theme', next);
     syncThemeBtn();
     if (state.viewMode === 'atlas') atlas.scheduleDraw(true);
+    deck.redrawWaves();
+    if (state.mode === 'LOCKED_DETAIL') drawer.drawStage();
     try { localStorage.setItem('dia_tts_theme', next); } catch (_) {}
   });
   try { const saved = localStorage.getItem('dia_tts_theme'); if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved); } catch (_) {}
@@ -503,6 +505,8 @@ async function bootstrap() {
       drawer.syncStar(changedId);
     }
     if (state.viewMode === 'atlas') atlas.scheduleDraw(true);
+    deck.redrawWaves();
+    if (state.mode === 'LOCKED_DETAIL') drawer.drawStage();
     if (state.starredOnly) refreshFiltered(true);
   });
 

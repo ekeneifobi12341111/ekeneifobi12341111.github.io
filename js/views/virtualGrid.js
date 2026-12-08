@@ -1,7 +1,7 @@
 import { audioEngine } from '../audio/audioEngine.js';
 import { PLAY_SVG, STOP_SVG, STAR_OUTLINE_SVG, STAR_FILLED_SVG, showToast, prefersReducedMotion } from '../utils/dom.js';
 
-export const GUTTER = 4;
+export const GUTTER = 8;
 
 export function createVirtualGrid(store, callbacks) {
   const { state } = store;

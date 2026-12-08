@@ -23,11 +23,11 @@ export function createAbTray(store) {
     if (!pill || !panel || !listEl) return;
 
     pill.style.display = total >= 2 ? 'inline-flex' : 'none';
-    pill.textContent = open ? `[ 收起对比 ]` : `[ A/B 对比 · ${total} ]`;
+    pill.textContent = open ? '收起对比' : `A/B 对比 · ${total}`;
     if (total < 2) { open = false; blindCycle = false; }
     panel.classList.toggle('open', open);
     if (cycleBtn) {
-      cycleBtn.textContent = blindCycle ? '[ 循环盲测: 开 ]' : '[ 循环盲测: 关 ]';
+      cycleBtn.textContent = blindCycle ? '循环盲测: 开' : '循环盲测: 关';
       cycleBtn.setAttribute('aria-pressed', String(blindCycle));
     }
 
@@ -123,12 +123,12 @@ export function createAbTray(store) {
     const items = getCandidates().map((id) => state.dataset.items[id]);
     if (items.length === 0) return;
     const btn = e.currentTarget;
-    btn.textContent = '[ 打包中 ]';
+    btn.textContent = '打包中';
     try {
       const zip = await buildTtsZipPack(items, audioEngine);
       triggerBlobDownload(zip, `tts_voice_pack_${items.length}.zip`);
       showToast(`已打包 ${items.length} 条音频 + CosyVoice/F5/Fish 清单`);
-    } finally { btn.textContent = '[ ZIP包 ]'; }
+    } finally { btn.textContent = 'ZIP包'; }
   });
 
   let lastActiveProgId = null;

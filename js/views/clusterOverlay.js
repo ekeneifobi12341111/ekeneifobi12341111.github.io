@@ -148,7 +148,7 @@ export function createClusterOverlay(store, grid, callbacks) {
       : `博主/来源 · ${anchorItem.sourceEntity}`;
     const pill = document.createElement('div');
     pill.className = 'cluster-status-pill';
-    pill.innerHTML = `<span>${dimTitle} · TOP-16</span><button type="button" data-pill="dim">[ 切换维度 ]</button><button type="button" data-pill="close">[ ESC 返回 ]</button>`;
+    pill.innerHTML = `<span>${dimTitle} · TOP-16</span><button type="button" data-pill="dim">切换维度</button><button type="button" data-pill="close">关闭</button>`;
     pill.querySelector('[data-pill="dim"]').addEventListener('click', () => {
       if (callbacks.onSwitchDimension) callbacks.onSwitchDimension(anchorId, anchorRect);
     });
@@ -180,7 +180,7 @@ export function createClusterOverlay(store, grid, callbacks) {
           </div>
           <div class="tile-foot">
             <span class="tile-src">${item.code} · ${sub}</span>
-            ${isAnchor ? '<span class="tile-meta-right">[ 详情 ]</span>' : `<button class="cluster-hop-btn" type="button" data-role="hop" title="以此条为新中心跃迁星团">${simPct}% 跃迁</button>`}
+            ${isAnchor ? '<span class="tile-meta-right">详情</span>' : `<button class="cluster-hop-btn" type="button" data-role="hop" title="以此条为新中心跃迁星团">${simPct}% 跃迁</button>`}
           </div>
         </div>
         <button class="tile-star-btn ${isStarred ? 'is-starred' : ''}" type="button" data-role="star">${isStarred ? STAR_FILLED_SVG : STAR_OUTLINE_SVG}${sc > 0 ? `<span>${sc}</span>` : ''}</button>
