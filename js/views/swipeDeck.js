@@ -1,6 +1,6 @@
 import { audioEngine } from '../audio/audioEngine.js';
 import { foley } from '../audio/foley.js';
-import { PLAY_SVG, STOP_SVG, copyTextSafe, showToast, prefersReducedMotion } from '../utils/dom.js';
+import { PLAY_SVG, PAUSE_SVG, copyTextSafe, showToast, prefersReducedMotion } from '../utils/dom.js';
 import { stepSpring, createVelocityTracker } from '../utils/spring.js';
 
 const DIM_SHORT = { topic: '按题材', voice: '按声线', source: '按博主' };
@@ -14,32 +14,10 @@ function fmtSec(ms, ratio = 1) {
   return `${sec.padStart(4, '0')}s`;
 }
 
-/**
- * Acoustic Synesthesia — maps F0 (70..340Hz) and vocal dynamics (0..100)
- * to a refined, low-saturation ambient color temperature.
- */
-function computeAcousticAura(item) {
-  const f0 = clamp(item?.f0 ?? 160, 70, 340);
-  const dyn = clamp(item?.dyn ?? 50, 0, 100);
-  let hue;
-  if (f0 < 145) {
-    const t = (f0 - 70) / 75;
-    hue = 28 + t * 18;
-  } else if (f0 < 210) {
-    const t = (f0 - 145) / 65;
-    hue = 202 + t * 24;
-  } else {
-    const t = (f0 - 210) / 130;
-    hue = 228 + t * 38;
-  }
-  const sat = Math.round(58 + (dyn / 100) * 28);
-  const light = 54;
-  return { h: Math.round(hue), s: `${sat}%`, l: `${light}%` };
-}
-
-// Segment Chinese/English prompt into synced lyric phrases for Apple Music-style reading cadence
+// Segment Chinese/English prompt into synced lyric phrases; strip stray spaces after full-width punctuation
 function buildLyricsHtml(text) {
-  const safe = String(text || '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+  const cleaned = String(text || '').replace(/([，。！？、；：])\s+/g, '$1');
+  const safe = cleaned.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
   const parts = safe.match(/[^，。！？、；：,.!?;:\n]+[，。！？、；：,.!?;:\n]*/g) || [safe];
   return parts.map((seg, i) => `<span class="ly-seg" data-ly-idx="${i}">${seg}</span>`).join('');
 }
@@ -92,7 +70,7 @@ function fillPill(ctx, x, y, w, h) {
   }
 }
 
-// Precision Scrubbable Waveform: #1D1D1F played fill, rgba(0,0,0,0.14) unplayed, 1.5px hover cursor
+// Precision Scrubbable Waveform: Apple Blue (#007AFF) active playback fill & cursor, neutral unplayed
 function drawWaveCanvas(canvas, item, progress = 0, bins = null, level = 0, hoverRatio = null) {
   if (!canvas || !item) return;
   const dim = canvas._dim || measureCanvas(canvas);
@@ -112,8 +90,8 @@ function drawWaveCanvas(canvas, item, progress = 0, bins = null, level = 0, hove
   const hasBins = Boolean(bins && bins.length > 0 && progress > 0);
 
   const unplayedColor = dark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(0, 0, 0, 0.14)';
-  const playedColor = dark ? '#F5F5F7' : '#1D1D1F';
-  const activeTipColor = dark ? '#FFFFFF' : '#000000';
+  const playedColor = dark ? '#0A84FF' : '#007AFF';
+  const activeTipColor = dark ? '#409CFF' : '#0062CC';
 
   ctx.fillStyle = unplayedColor;
   for (let i = playedIdx + 1; i < WAVE_COUNT; i++) {
@@ -158,10 +136,10 @@ function drawWaveCanvas(canvas, item, progress = 0, bins = null, level = 0, hove
     fillPill(ctx, px, 2 * dpr, 1.5 * dpr, h - 4 * dpr);
   }
 
-  // Precision 1.5px vertical hover cursor (Voice Memos / Logic Pro feel)
+  // Precision 1.5px vertical hover cursor in Apple Blue
   if (hoverRatio !== null) {
     const hx = clamp(w * hoverRatio, 0, w - 1.5 * dpr);
-    ctx.fillStyle = dark ? 'rgba(245, 245, 247, 0.65)' : 'rgba(29, 29, 31, 0.55)';
+    ctx.fillStyle = playedColor;
     ctx.fillRect(hx, 0, 1.5 * dpr, h);
   }
 }
@@ -228,14 +206,6 @@ export function createSwipeDeck(store, callbacks) {
         }
       })
     : null;
-
-  function applyStageAura(item) {
-    if (!deckStage || !item) return;
-    const aura = computeAcousticAura(item);
-    deckStage.style.setProperty('--ambient-h', String(aura.h));
-    deckStage.style.setProperty('--ambient-s', aura.s);
-    deckStage.style.setProperty('--ambient-l', aura.l);
-  }
 
   function cancelLoopTimer() {
     if (loopTimer !== null) { clearTimeout(loopTimer); loopTimer = null; }
@@ -309,7 +279,6 @@ export function createSwipeDeck(store, callbacks) {
     userPausedManually = false;
     const cur = getDeckItem(0);
     if (!cur) return;
-    applyStageAura(cur);
     lastProgress = offsetRatio;
     state.playSource = 'click';
     audioEngine.play(cur, offsetRatio);
@@ -342,12 +311,8 @@ export function createSwipeDeck(store, callbacks) {
     const dimText = DIM_SHORT[state.dimension] || '按题材';
     const card = document.createElement('div');
     const isPlaying = state.playingId === item.id;
-    const aura = computeAcousticAura(item);
     card.className = `swipe-card depth-${depth}${isPlaying ? ' is-playing-card' : ''}`;
     card.dataset.id = String(item.id);
-    card.style.setProperty('--card-h', String(aura.h));
-    card.style.setProperty('--card-s', aura.s);
-    card.style.setProperty('--card-l', aura.l);
 
     const isStarred = state.starSync.myStarred.has(item.id);
     const sc = state.starSync.starCounts[item.id] || 0;
@@ -357,7 +322,6 @@ export function createSwipeDeck(store, callbacks) {
     const idxNum = (state.deckCursor + depth + 1).toLocaleString();
     const totalNum = state.filteredCount.toLocaleString();
 
-    // Cleanly separate speaker attribution from style tags (avoid mixed middle-dot ambiguity)
     const styleParts = [
       `<button class="sc-style-tag" type="button" data-deck-filter="emotion" data-val="${item.emotion}" title="只看此情绪">${item.emotion}</button>`,
       `<span class="sc-style-tag">${item.voiceName}</span>`,
@@ -402,9 +366,9 @@ export function createSwipeDeck(store, callbacks) {
 
       <div class="sc-transport">
         <div class="sc-wave-row">
-          <button class="sc-center-play ${awaiting ? 'is-awaiting' : ''}" type="button" data-deck-action="play" aria-label="播放">
+          <button class="sc-center-play ${awaiting ? 'is-awaiting' : ''}" type="button" data-deck-action="play" aria-label="${isPlaying ? '暂停' : '播放'}">
             <span class="sc-play-halo" aria-hidden="true"></span>
-            <span class="sc-play-icon">${isPlaying ? STOP_SVG : PLAY_SVG}</span>
+            <span class="sc-play-icon">${isPlaying ? PAUSE_SVG : PLAY_SVG}</span>
           </button>
           <div class="sc-wave-col">
             <div class="sc-wave-wrap" title="滑动预览并点击跳转播放位置">
@@ -421,7 +385,7 @@ export function createSwipeDeck(store, callbacks) {
           <span class="sc-counter tabular">${item.sourceCategory}${isStarred ? ` · ★ ${sc}` : ''} · ${idxNum}<span class="sc-slash">/</span>${totalNum}</span>
           <div class="sc-sub-links">
             <button type="button" data-deck-action="copy">复制台词</button>
-            <button type="button" data-deck-action="cluster">${dimText}相似 16 →</button>
+            <button type="button" data-deck-action="cluster">${dimText}相似 16 ↑</button>
           </div>
         </div>
       </div>
@@ -528,7 +492,8 @@ export function createSwipeDeck(store, callbacks) {
     requestAnimationFrame(step);
   }
 
-  // Interruptible spring-based 3-layer stack promotion (depth-1: 10px/0.96/0.72, depth-2: 20px/0.92/0.40)
+  // Interruptible spring-based 3-layer stack promotion
+  // Resting bottom-anchored lips: depth-1 (y:10, scale:0.96, op:1), depth-2 (y:19, scale:0.92, op:0.55)
   function promoteStackInPlace(dragProgress = 0) {
     cancelPromoteSpring();
     const p = clamp(dragProgress, 0, 1);
@@ -542,7 +507,6 @@ export function createSwipeDeck(store, callbacks) {
       topCardRef = next1;
       const promotedItem = next1._refs?.item || state.dataset.items[Number(next1.dataset.id)];
       if (promotedItem) {
-        applyStageAura(promotedItem);
         attachGestures(next1, promotedItem);
         const cv = next1._refs?.waveCanvas;
         if (cv) requestAnimationFrame(() => { measureCanvas(cv); drawWaveCanvas(cv, promotedItem, 0); });
@@ -571,16 +535,16 @@ export function createSwipeDeck(store, callbacks) {
     const s1 = next1 ? {
       y: next1._promo?.y ?? 10 * (1 - p),
       scale: next1._promo?.scale ?? (0.96 + 0.04 * p),
-      opacity: next1._promo?.opacity ?? (0.72 + 0.28 * p),
+      opacity: next1._promo?.opacity ?? 1,
       vy: next1._promo?.vy ?? 0,
       vScale: next1._promo?.vScale ?? 0,
       vOp: 0
     } : null;
 
     const s2 = next2 ? {
-      y: next2._promo?.y ?? (20 - 10 * p),
+      y: next2._promo?.y ?? (19 - 9 * p),
       scale: next2._promo?.scale ?? (0.92 + 0.04 * p),
-      opacity: next2._promo?.opacity ?? (0.40 + 0.32 * p),
+      opacity: next2._promo?.opacity ?? (0.55 + 0.45 * p),
       vy: next2._promo?.vy ?? 0,
       vScale: next2._promo?.vScale ?? 0,
       vOp: 0
@@ -605,7 +569,7 @@ export function createSwipeDeck(store, callbacks) {
       if (next2 && s2 && next2.parentNode === deckStack) {
         [s2.y, s2.vy] = stepSpring(s2.y, s2.vy, 10, dt, 320, 30);
         [s2.scale, s2.vScale] = stepSpring(s2.scale, s2.vScale, 0.96, dt, 320, 30);
-        [s2.opacity, s2.vOp] = stepSpring(s2.opacity, s2.vOp, 0.72, dt, 320, 30);
+        [s2.opacity, s2.vOp] = stepSpring(s2.opacity, s2.vOp, 1, dt, 320, 30);
         next2._promo = s2;
         next2.style.transform = `translate3d(0, ${s2.y.toFixed(2)}px, 0) scale(${s2.scale.toFixed(4)})`;
         next2.style.opacity = clamp(s2.opacity, 0, 1).toFixed(3);
@@ -715,7 +679,6 @@ export function createSwipeDeck(store, callbacks) {
     if (state.filterEpoch !== epochBefore) { syncUndoBadge(); return; }
 
     state.deckCursor = last.cursor;
-    applyStageAura(item);
 
     const old2 = deckStack.querySelector('.swipe-card.depth-2');
     const old1 = deckStack.querySelector('.swipe-card.depth-1');
@@ -763,7 +726,7 @@ export function createSwipeDeck(store, callbacks) {
     }
 
     playTopCard();
-    showToast(`已撤回至 ${item.title}`);
+    showToast({ icon: 'undo', prefix: '已撤回至', highlight: item.title });
   }
 
   function resetParallax() {
@@ -821,7 +784,7 @@ export function createSwipeDeck(store, callbacks) {
       if (isDragScrub) syncLyricsProgress(r, ratio, true);
     };
 
-    // Hover precision cursor on waveform (desktop Voice Memos / Logic Pro feel)
+    // Hover precision cursor on waveform
     if (r.waveWrap) {
       r.waveWrap.addEventListener('pointermove', (e) => {
         if (scrubbing || dragging || e.pointerType === 'touch') return;
@@ -876,14 +839,14 @@ export function createSwipeDeck(store, callbacks) {
       // Continuous gesture-driven depth interpolation for 3-layer stack
       const p = Math.min(1, Math.hypot(dx, Math.min(0, dy)) / threshX);
       if (cachedNext1) {
-        const y1 = 10 * (1 - p), sc1 = 0.96 + 0.04 * p, op1 = 0.72 + 0.28 * p;
-        cachedNext1._promo = { y: y1, scale: sc1, opacity: op1, vy: 0, vScale: 0 };
+        const y1 = 10 * (1 - p), sc1 = 0.96 + 0.04 * p;
+        cachedNext1._promo = { y: y1, scale: sc1, opacity: 1, vy: 0, vScale: 0 };
         cachedNext1.style.transition = 'none';
         cachedNext1.style.transform = `translate3d(0, ${y1.toFixed(2)}px, 0) scale(${sc1.toFixed(4)})`;
-        cachedNext1.style.opacity = op1.toFixed(3);
+        cachedNext1.style.opacity = '1';
       }
       if (cachedNext2) {
-        const y2 = 20 - 10 * p, sc2 = 0.92 + 0.04 * p, op2 = 0.40 + 0.32 * p;
+        const y2 = 19 - 9 * p, sc2 = 0.92 + 0.04 * p, op2 = 0.55 + 0.45 * p;
         cachedNext2._promo = { y: y2, scale: sc2, opacity: op2, vy: 0, vScale: 0 };
         cachedNext2.style.transition = 'none';
         cachedNext2.style.transform = `translate3d(0, ${y2.toFixed(2)}px, 0) scale(${sc2.toFixed(4)})`;
@@ -925,11 +888,11 @@ export function createSwipeDeck(store, callbacks) {
         const p = Math.min(1, Math.hypot(curX, Math.min(0, curY)) / threshX);
         if (n1) {
           n1.style.transform = `translate3d(0, ${(10 * (1 - p)).toFixed(2)}px, 0) scale(${(0.96 + 0.04 * p).toFixed(4)})`;
-          n1.style.opacity = (0.72 + 0.28 * p).toFixed(3);
+          n1.style.opacity = '1';
         }
         if (n2) {
-          n2.style.transform = `translate3d(0, ${(20 - 10 * p).toFixed(2)}px, 0) scale(${(0.92 + 0.04 * p).toFixed(4)})`;
-          n2.style.opacity = (0.40 + 0.32 * p).toFixed(3);
+          n2.style.transform = `translate3d(0, ${(19 - 9 * p).toFixed(2)}px, 0) scale(${(0.92 + 0.04 * p).toFixed(4)})`;
+          n2.style.opacity = (0.55 + 0.45 * p).toFixed(3);
         }
 
         if (Math.abs(curX) < 0.3 && Math.abs(curY) < 0.3 && Math.abs(vx) < 2 && Math.abs(vy) < 2) {
@@ -1091,8 +1054,6 @@ export function createSwipeDeck(store, callbacks) {
       return;
     }
 
-    applyStageAura(topItem);
-
     for (let depth = 2; depth >= 0; depth--) {
       const it = getDeckItem(depth);
       if (!it) continue;
@@ -1119,7 +1080,8 @@ export function createSwipeDeck(store, callbacks) {
     if (r.lastActive !== active) {
       r.lastActive = active;
       topCard.classList.toggle('is-playing-card', active);
-      if (r.playIcon) r.playIcon.innerHTML = active ? STOP_SVG : PLAY_SVG;
+      if (r.playIcon) r.playIcon.innerHTML = active ? PAUSE_SVG : PLAY_SVG;
+      if (r.playBtn) r.playBtn.setAttribute('aria-label', active ? '暂停' : '播放');
       if (active) {
         r.playBtn?.classList.remove('is-awaiting');
         r.unlockTip?.classList.add('hidden');
@@ -1134,9 +1096,9 @@ export function createSwipeDeck(store, callbacks) {
 
     if (r.playHalo) {
       if (active) {
-        const s = (1 + level * 0.4).toFixed(3);
+        const s = (1 + level * 0.36).toFixed(3);
         r.playHalo.style.transform = `scale(${s})`;
-        r.playHalo.style.opacity = (0.18 + level * 0.42).toFixed(3);
+        r.playHalo.style.opacity = (0.16 + level * 0.34).toFixed(3);
       } else if (r.lastProgress !== 0) {
         r.playHalo.style.transform = 'scale(1)';
         r.playHalo.style.opacity = '0';

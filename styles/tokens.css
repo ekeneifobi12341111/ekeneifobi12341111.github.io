@@ -1,4 +1,4 @@
-/* Apple Industrial & Human Interface Design System — Optical Depth, Concentric Geometry & Warm Amber Semantics */
+/* Apple Industrial & Human Interface Design System — Three-Color Constitution: Neutral Ink, Active Audio Blue (#007AFF), Warm Amber (#D97706) */
 :root {
   --bg: #F2F2F7;
   --bg-stage-center: #FBFBFD;
@@ -14,49 +14,43 @@
 
   --ink: #1D1D1F;
   --ink-secondary: #3A3A3C;
-  --ink-muted: #6E6E73;
+  --ink-muted: #86868B;
   --ink-faint: #8E8E93;
   --line: rgba(0, 0, 0, 0.075);
   --frame: rgba(0, 0, 0, 0.09);
   --frame-strong: rgba(0, 0, 0, 0.20);
 
-  /* Dual-Layer Optical Shadow + Specular Rim — Hero Card Floating on Matte Table */
+  /* Pure Neutral Dual-Layer Contact & Ambient Shadows (Zero Hue Pollution) */
   --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.92);
   --rim-glass: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
   --card-bg: #FFFFFF;
   --card-border: rgba(0, 0, 0, 0.04);
   --card-shadow:
-    0 2px 6px rgba(0, 0, 0, 0.04),
-    0 24px 60px rgba(0, 0, 0, 0.07),
-    inset 0 0 0 1px rgba(0, 0, 0, 0.04),
-    var(--rim-top);
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 12px 32px -4px rgba(0, 0, 0, 0.06),
+    0 0 0 1px rgba(0, 0, 0, 0.04);
   --card-shadow-playing:
-    0 4px 12px rgba(0, 0, 0, 0.05),
-    0 28px 68px -8px hsla(var(--ambient-h, 211), var(--ambient-s, 75%), 50%, 0.14),
-    inset 0 0 0 1px rgba(0, 0, 0, 0.05),
-    var(--rim-top);
-  --nav-bg: rgba(248, 248, 250, 0.78);
+    0 2px 4px rgba(0, 0, 0, 0.04),
+    0 16px 38px -4px rgba(0, 0, 0, 0.08),
+    0 0 0 1px rgba(0, 0, 0, 0.05);
+  --nav-bg: rgba(248, 248, 250, 0.80);
   --tile-dark: #1D1D1F;
   --tile-light: rgba(0, 122, 255, 0.065);
 
-  /* Restrained Apple System Accents — Warm Amber as Sole Star Accent */
+  /* Three-Color Semantic Constitution */
   --accent: #007AFF;
-  --accent-soft: rgba(0, 122, 255, 0.10);
-  --accent-glow: rgba(0, 122, 255, 0.22);
+  --accent-soft: #EBF3FF;
+  --accent-glow: rgba(0, 122, 255, 0.20);
   --sig-orange: #007AFF;
   --sig-amber: #D97706;
   --sig-amber-soft: rgba(217, 119, 6, 0.12);
   --sig-green: #28B44D;
   --sig-red: #FF3B30;
 
-  /* Dynamic Acoustic Synesthesia Variables (updated per voice in swipeDeck.js) */
-  --ambient-h: 211;
-  --ambient-s: 82%;
-  --ambient-l: 54%;
   --stage-pulse: 0;
 
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', 'Inter', 'Helvetica Neue', sans-serif;
-  --font-mono: 'SF Mono', ui-monospace, 'JetBrains Mono', Menlo, monospace;
+  --font-mono: 'SF Mono', ui-monospace, Menlo, monospace;
   --nav-h: 54px;
   --drawer-w: 420px;
 
@@ -89,22 +83,20 @@ html[data-theme="dark"] {
   --card-bg: #1C1C1E;
   --card-border: rgba(255, 255, 255, 0.08);
   --card-shadow:
-    0 2px 8px rgba(0, 0, 0, 0.45),
-    0 28px 68px rgba(0, 0, 0, 0.72),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
-    var(--rim-top);
+    0 2px 6px rgba(0, 0, 0, 0.45),
+    0 20px 52px rgba(0, 0, 0, 0.68),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
   --card-shadow-playing:
-    0 4px 12px rgba(0, 0, 0, 0.52),
-    0 32px 74px -10px hsla(var(--ambient-h, 211), var(--ambient-s, 80%), 56%, 0.24),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
-    var(--rim-top);
+    0 2px 8px rgba(0, 0, 0, 0.52),
+    0 24px 60px rgba(0, 0, 0, 0.76),
+    0 0 0 1px rgba(255, 255, 255, 0.10);
   --nav-bg: rgba(14, 14, 16, 0.80);
   --tile-dark: #F5F5F7;
   --tile-light: rgba(10, 132, 255, 0.14);
 
   --accent: #0A84FF;
-  --accent-soft: rgba(10, 132, 255, 0.17);
-  --accent-glow: rgba(10, 132, 255, 0.30);
+  --accent-soft: rgba(10, 132, 255, 0.20);
+  --accent-glow: rgba(10, 132, 255, 0.28);
   --sig-orange: #0A84FF;
   --sig-amber: #FF9F0A;
   --sig-amber-soft: rgba(255, 159, 10, 0.16);

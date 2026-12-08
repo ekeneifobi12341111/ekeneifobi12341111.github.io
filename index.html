@@ -85,7 +85,7 @@
   <!-- Active Filter Chips Strip -->
   <div class="active-chips" id="activeChips" aria-label="已生效筛选条件"></div>
 
-  <!-- Focused Collapsible Filter Bar (Search unified in ⌘K Spotlight) -->
+  <!-- Focused Collapsible Filter Bar -->
   <div class="subbar" id="subbar">
     <div class="subbar-inner">
       <div class="subbar-row">
@@ -169,20 +169,22 @@
     <!-- Apple Music Acoustic Album Swipe Stage -->
     <section class="deck-stage" id="deckStage" aria-label="划卡筛选模式">
       <div class="deck-stack" id="deckStack"></div>
+      <!-- Optically Centered Decision Core (跳过 / 贴星) with satellite 36px Undo button -->
       <div class="deck-controls" aria-label="划卡操作">
-        <button id="btnDeckUndo" class="ind-key sm k-undo" type="button" title="撤回上一条 (Z)" aria-label="撤回">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-          <span class="ind-label">撤回</span>
-          <span class="undo-badge" id="statUndoCount"></span>
-        </button>
-        <button id="btnDeckPass" class="ind-key lg k-pass" type="button" title="左滑跳过 (←)" aria-label="跳过">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          <span class="ind-label">跳过</span>
-        </button>
-        <button id="btnDeckLike" class="ind-key lg k-like" type="button" title="右滑贴星 (→)" aria-label="喜欢贴星">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="12,2 15.1,8.3 22,9.3 17,14.1 18.2,21 12,17.7 5.8,21 7,14.1 2,9.3 8.9,8.3"/></svg>
-          <span class="ind-label">贴星</span>
-        </button>
+        <div class="deck-primary-pair">
+          <button id="btnDeckUndo" class="ind-undo-circle" type="button" title="撤回上一条 (Z)" aria-label="撤回">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            <span class="undo-badge" id="statUndoCount"></span>
+          </button>
+          <button id="btnDeckPass" class="ind-key lg k-pass" type="button" title="左滑跳过 (←)" aria-label="跳过">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            <span class="ind-label">跳过</span>
+          </button>
+          <button id="btnDeckLike" class="ind-key lg k-like" type="button" title="右滑贴星 (→)" aria-label="喜欢贴星">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="12,2 15.1,8.3 22,9.3 17,14.1 18.2,21 12,17.7 5.8,21 7,14.1 2,9.3 8.9,8.3"/></svg>
+            <span class="ind-label">贴星</span>
+          </button>
+        </div>
       </div>
       <div class="deck-kbd-hints" aria-hidden="true">
         <span><kbd>Space</kbd> 播放</span>
@@ -223,10 +225,10 @@
     <!-- 星团漫游浮层 -->
     <div class="cluster-overlay" id="clusterOverlay" aria-hidden="true"></div>
 
-    <!-- Bottom Sheet Scrim (shown when detailDrawer opens as Bottom Sheet) -->
+    <!-- Bottom Sheet Scrim -->
     <div class="drawer-backdrop" id="drawerBackdrop" aria-hidden="true"></div>
 
-    <!-- 相似音频面板（划卡/移动端为底部 Sheet，桌面索引/星图为右侧检查器） -->
+    <!-- 相似音频面板 -->
     <aside class="drawer" id="detailDrawer" aria-label="同类音频集合面板">
       <div class="sheet-grabber-wrap" id="drawerSheetHandle" aria-hidden="true">
         <span class="sheet-grabber"></span>
@@ -250,7 +252,7 @@
       <div class="drawer-list" id="drawerList"></div>
     </aside>
 
-    <!-- 居中悬浮灵动播放胶囊（索引/星图视图激活） -->
+    <!-- 居中悬浮灵动播放胶囊 -->
     <div class="mini-transport" id="miniTransport" aria-live="polite">
       <span class="mt-eq" aria-hidden="true"><i></i><i></i><i></i></span>
       <span class="mt-title" id="statPlayingTitle"></span>

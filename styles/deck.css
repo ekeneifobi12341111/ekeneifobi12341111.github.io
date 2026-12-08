@@ -1,18 +1,12 @@
-/* Apple Music Acoustic Album Stage — Optical Ambient Field, 3-Layer Physical Stack & Editorial Lyrics */
+/* Apple Music Acoustic Album Stage — Pure Neutral Matte Stage, Crisp 3-Layer Paper Stack & Optically Centered Decision Core */
 .deck-stage {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(
-      ellipse 72% 60% at 50% 42%,
-      hsla(var(--ambient-h, 211), var(--ambient-s, 72%), var(--ambient-l, 54%), calc(0.035 + var(--stage-pulse, 0) * 0.085)),
-      transparent 68%
-    ),
-    radial-gradient(
-      ellipse 88% 76% at 50% 46%,
-      var(--bg-stage-center) 0%,
-      var(--bg-stage-edge) 100%
-    );
+  background: radial-gradient(
+    ellipse 88% 76% at 50% 46%,
+    var(--bg-stage-center) 0%,
+    var(--bg-stage-edge) 100%
+  );
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   padding: 20px 24px calc(38px + env(safe-area-inset-bottom, 0px));
   z-index: 25; overflow: hidden;
@@ -23,29 +17,29 @@
 .deck-stage.sheet-open .deck-stack { transform: translate3d(0, -14px, 0) scale(0.94); }
 .deck-stage.hidden { display: none; }
 
-/* Directional Swipe Aura Feedback */
+/* Subtle Directional Swipe Feedback */
 .deck-stage::before {
   content: ''; position: absolute; inset: 0; pointer-events: none;
   opacity: 0; will-change: opacity;
   transition: opacity 220ms ease;
 }
-.deck-stage[data-glow="like"]::before { opacity: 1; background: radial-gradient(circle at 86% 48%, rgba(217, 119, 6, 0.14), transparent 52%); }
-.deck-stage[data-glow="pass"]::before { opacity: 1; background: radial-gradient(circle at 14% 48%, rgba(255, 59, 48, 0.12), transparent 52%); }
-.deck-stage[data-glow="sim"]::before  { opacity: 1; background: radial-gradient(circle at 50% 12%, rgba(0, 122, 255, 0.12), transparent 52%); }
+.deck-stage[data-glow="like"]::before { opacity: 1; background: radial-gradient(circle at 86% 48%, rgba(217, 119, 6, 0.12), transparent 52%); }
+.deck-stage[data-glow="pass"]::before { opacity: 1; background: radial-gradient(circle at 14% 48%, rgba(255, 59, 48, 0.10), transparent 52%); }
+.deck-stage[data-glow="sim"]::before  { opacity: 1; background: radial-gradient(circle at 50% 12%, rgba(0, 122, 255, 0.10), transparent 52%); }
 
-/* Desktop Horizontal Reading Proportion (580x410) — Eliminates 260px Vertical Voids */
+/* Desktop Horizontal Reading Proportion (580x410) */
 .deck-stack {
   position: relative;
   width: min(580px, 92vw);
   height: min(410px, calc(100dvh - 216px));
   min-height: 340px;
   max-height: 420px;
-  margin-bottom: 18px;
+  margin-bottom: 26px;
   touch-action: none;
   transition: transform 280ms var(--ease-spring);
 }
 
-/* Concentric Outer Squircle Card (R_outer = 26px) — Opaque Floating Paper Feel */
+/* Concentric Outer Squircle Card (R_outer = 26px) — Pure Neutral Paper Surface */
 .swipe-card {
   position: absolute;
   inset: 0;
@@ -59,45 +53,40 @@
   will-change: transform, opacity;
   backface-visibility: hidden;
   contain: layout style paint;
-  transition: box-shadow 320ms ease;
-}
-.swipe-card::before {
-  content: '';
-  position: absolute; top: 0; left: 0; right: 0; height: 42%;
-  background: radial-gradient(
-    ellipse 90% 80% at 50% -18%,
-    hsla(var(--card-h, 211), var(--card-s, 72%), var(--card-l, 54%), 0.08),
-    transparent 74%
-  );
-  pointer-events: none;
-  opacity: 0.75;
-  transition: opacity 280ms ease;
-}
-html[data-theme="dark"] .swipe-card::before {
-  background: radial-gradient(
-    ellipse 90% 80% at 50% -18%,
-    hsla(var(--card-h, 211), var(--card-s, 78%), 58%, 0.14),
-    transparent 74%
-  );
+  transition: box-shadow 260ms ease;
 }
 .swipe-card.is-playing-card {
   box-shadow: var(--card-shadow-playing);
 }
-.swipe-card.is-playing-card::before { opacity: 1; }
 .swipe-card.is-dragging { cursor: grabbing; }
 
-/* 3-Layer Physical Card Stack Depth (10px/0.96/0.72 and 20px/0.92/0.40) */
+/* 3-Layer Physical Card Stack — Bottom-Anchored so 10px & 19px Paper Lips Show Cleanly */
+.swipe-card.depth-0 {
+  transform-origin: center center;
+  z-index: 3;
+}
 .swipe-card.depth-1 {
+  transform-origin: center bottom;
   transform: translate3d(0, 10px, 0) scale(0.96);
-  opacity: 0.72;
+  opacity: 1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.05);
   pointer-events: none; z-index: 2;
 }
 .swipe-card.depth-2 {
-  transform: translate3d(0, 20px, 0) scale(0.92);
-  opacity: 0.40;
+  transform-origin: center bottom;
+  transform: translate3d(0, 19px, 0) scale(0.92);
+  opacity: 0.55;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03), 0 0 0 1px rgba(0, 0, 0, 0.05);
   pointer-events: none; z-index: 1;
 }
-.swipe-card.depth-0 { z-index: 3; }
+html[data-theme="dark"] .swipe-card.depth-1,
+html[data-theme="dark"] .swipe-card.depth-2 {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.swipe-card.depth-1 > *,
+.swipe-card.depth-2 > * {
+  opacity: 0.22;
+}
 
 .swipe-card.is-nudging { animation: cardNudge 1.05s cubic-bezier(0.45, 0, 0.55, 1) 1; }
 @keyframes cardNudge {
@@ -106,11 +95,11 @@ html[data-theme="dark"] .swipe-card::before {
   65% { transform: translate3d(-12px, 0, 0) rotate(-0.7deg); }
 }
 
-/* Compact Top Header (No meaningless decorative status dot) */
+/* Compact Top Header */
 .sc-header {
   position: relative; z-index: 4;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 20px 24px 0;
+  padding: 20px 26px 0;
 }
 .sc-identity {
   display: flex; align-items: center; min-width: 0;
@@ -124,7 +113,6 @@ html[data-theme="dark"] .swipe-card::before {
 .sc-header-right {
   display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0;
 }
-/* Concentric soft pill micro-label (no harsh 4px rectangle) */
 .sc-lossless-badge {
   font-family: var(--font-mono);
   font-size: 10px; font-weight: 600; letter-spacing: 0.04em;
@@ -133,7 +121,7 @@ html[data-theme="dark"] .swipe-card::before {
   color: var(--ink-muted);
   text-transform: uppercase;
 }
-/* 28px visual circle with 44x44pt Apple HIG touch target via ::after */
+/* 28px visual circle with 44x44pt touch target via ::after */
 .sc-spec-btn {
   position: relative;
   width: 28px; height: 28px; border-radius: 50%;
@@ -187,12 +175,12 @@ html[data-theme="dark"] .swipe-card::before {
   position: relative; z-index: 3;
   flex: 1;
   display: flex; flex-direction: column; justify-content: center;
-  padding: 12px 24px 8px;
+  padding: 12px 26px 8px;
   min-height: 0;
   gap: 12px;
 }
 
-/* Separated Metadata Hierarchy: Speaker Attribution Pill + Low-Noise Slash-Separated Style Tags */
+/* Separated Metadata Hierarchy: Apple Blue Speaker Dot + Low-Noise Slash-Separated Style Tags */
 .sc-meta-row {
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px;
 }
@@ -211,7 +199,7 @@ html[data-theme="dark"] .swipe-card::before {
 .sc-creator-pill:hover { background: var(--fill-med); color: var(--ink); }
 .sc-creator-swatch {
   width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
-  background: hsl(var(--card-h, 211), 68%, 52%);
+  background: var(--accent);
 }
 .sc-style-list {
   display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px;
@@ -227,12 +215,12 @@ button.sc-style-tag::after { content: ''; position: absolute; inset: -8px -4px; 
 button.sc-style-tag:hover { color: var(--ink); }
 .sc-style-sep { color: var(--ink-faint); opacity: 0.5; font-size: 11px; }
 
-/* Editorial Lyrics Typography: 23px Medium, 1.5 line-height, #1D1D1F, Apple Music Sync Highlight */
+/* Editorial Lyrics Typography: 22px Medium, 1.52 line-height, clean CJK line wrapping */
 .sc-prompt {
-  font-size: 23px;
+  font-size: 22px;
   font-weight: 500;
-  line-height: 1.5;
-  letter-spacing: 0.01em;
+  line-height: 1.52;
+  letter-spacing: 0.005em;
   color: var(--ink);
   user-select: none;
   cursor: inherit;
@@ -241,6 +229,8 @@ button.sc-style-tag:hover { color: var(--ink); }
   -webkit-box-orient: vertical;
   overflow: hidden;
   text-wrap: pretty;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 .sc-prompt .ly-seg {
   color: rgba(29, 29, 31, 0.38);
@@ -259,7 +249,7 @@ html[data-theme="dark"] .sc-prompt .ly-seg {
 /* Integrated Acoustic Transport — Mathematically Aligned Play + Waveform Optical Axis */
 .sc-transport {
   position: relative; z-index: 4;
-  padding: 6px 24px 18px;
+  padding: 6px 26px 18px;
   display: flex; flex-direction: column; gap: 10px;
 }
 .sc-wave-row {
@@ -270,42 +260,42 @@ html[data-theme="dark"] .sc-prompt .ly-seg {
   display: flex; flex-direction: column; gap: 5px;
 }
 
-/* Lightweight Tactile Play Button (Breaks up Double-Black Focal Conflict) */
+/* Lightweight Tactile Play/Pause Button: #F2F2F7 Idle -> Ice-Blue #EBF3FF + #007AFF Playing */
 .sc-center-play {
   position: relative;
   width: 44px; height: 44px; flex-shrink: 0;
-  margin-top: 5px; /* Aligns 44px button center (27px) identically with 54px wave-wrap center (27px) */
+  margin-top: 5px;
   border-radius: 50%;
   border: none;
-  background: var(--fill-subtle);
+  background: #F2F2F7;
   color: var(--ink);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
-  transition: transform 160ms var(--ease-apple), background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+  transition: transform 160ms var(--ease-apple), background-color 180ms ease, color 180ms ease;
+}
+html[data-theme="dark"] .sc-center-play {
+  background: rgba(255, 255, 255, 0.10);
+  color: #F5F5F7;
 }
 .swipe-card.is-playing-card .sc-center-play {
-  background: var(--ink);
-  color: var(--bg-elevated);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .sc-play-halo {
-  position: absolute; inset: -8px; border-radius: 50%;
-  background: radial-gradient(circle, rgba(0, 0, 0, 0.10) 35%, transparent 72%);
+  position: absolute; inset: -7px; border-radius: 50%;
+  background: radial-gradient(circle, var(--accent-glow) 30%, transparent 72%);
   opacity: 0; transform: scale(1); pointer-events: none;
   will-change: transform, opacity;
 }
-html[data-theme="dark"] .sc-play-halo {
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.16) 35%, transparent 72%);
-}
 .sc-play-icon { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; }
 .sc-center-play:hover { background: var(--fill-med); transform: scale(1.04); }
-.swipe-card.is-playing-card .sc-center-play:hover { background: var(--ink); }
+.swipe-card.is-playing-card .sc-center-play:hover { background: var(--accent-soft); filter: brightness(0.96); }
 .sc-center-play:active,
 .sc-center-play.is-key-pressed { transform: scale(0.92); }
 .sc-center-play svg { width: 15px; height: 15px; fill: currentColor; }
 .sc-center-play.is-awaiting::after {
   content: ''; position: absolute; inset: -6px; border-radius: 50%;
-  border: 1.5px solid var(--ink-muted); animation: unlockPulse 2.2s ease-out infinite; pointer-events: none;
+  border: 1.5px solid var(--accent); animation: unlockPulse 2.2s ease-out infinite; pointer-events: none;
 }
 @keyframes unlockPulse { 0% { transform: scale(0.94); opacity: 0.55; } 100% { transform: scale(1.38); opacity: 0; } }
 
@@ -322,25 +312,29 @@ html[data-theme="dark"] .sc-play-halo {
   transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 .sc-wave-wrap.is-scrubbing {
-  background: var(--fill-med);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
-}
-html[data-theme="dark"] .sc-wave-wrap.is-scrubbing {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.28);
 }
 .sc-wave-canvas { width: 100%; height: 44px; display: block; }
+
+/* Strict Western Monospace Stack — Fixes Decimal Gap Glitch (02.7s / 08.7s) */
 .sc-wave-ticks {
   display: flex; justify-content: space-between;
   padding: 0 2px;
-  font-family: var(--font-mono); font-size: 10.5px; font-weight: 500;
+  font-family: "SF Mono", ui-monospace, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px; font-weight: 500;
   color: var(--ink-faint);
-  letter-spacing: 0;
+  letter-spacing: -0.02em;
 }
 .sc-scrub-tip {
   position: absolute; top: -28px; left: 0%; transform: translateX(-50%);
   background: var(--ink); color: var(--bg-elevated);
   padding: 3px 8px; border-radius: 999px;
-  font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
+  font-family: "SF Mono", ui-monospace, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px; font-weight: 600;
+  letter-spacing: -0.02em;
   opacity: 0; pointer-events: none; white-space: nowrap;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
   transition: opacity 110ms ease;
@@ -375,41 +369,75 @@ html[data-theme="dark"] .sc-wave-wrap.is-scrubbing {
 .sc-sub-actions button:hover { color: var(--ink); }
 .sc-sub-links { display: flex; gap: 16px; }
 
-/* Pure 3-Action Swipe Decision Dock (撤回 / 跳过 / 贴星) */
+/* Optically Centered Decision Core (跳过 / 贴星) with Independent Satellite Undo Button */
 .deck-controls {
-  flex-shrink: 0; margin-top: 10px;
-  display: flex; align-items: center; justify-content: center; gap: 10px;
+  flex-shrink: 0;
+  margin-top: 4px;
+  display: flex; align-items: center; justify-content: center;
 }
+.deck-primary-pair {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Independent 36x36px Circular Undo anchored 16px left of Pass — Zero Centering Drift */
+.ind-undo-circle {
+  position: absolute;
+  right: calc(100% + 16px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  background: var(--bg-elevated);
+  color: var(--ink-secondary);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  transition: transform 160ms var(--ease-apple), opacity 160ms ease, background-color 140ms ease, color 140ms ease;
+}
+.ind-undo-circle::after { content: ''; position: absolute; inset: -4px; }
+.ind-undo-circle:hover:not(:disabled) {
+  color: var(--ink);
+  transform: translateY(calc(-50% - 1px));
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+.ind-undo-circle:active:not(:disabled),
+.ind-undo-circle.is-key-pressed:not(:disabled) {
+  transform: translateY(-50%) scale(0.90) !important;
+}
+.ind-undo-circle:disabled {
+  background: transparent;
+  border-color: rgba(0, 0, 0, 0.08);
+  box-shadow: none;
+  color: var(--ink-faint);
+  opacity: 0.35;
+  cursor: default;
+  pointer-events: none;
+}
+html[data-theme="dark"] .ind-undo-circle { border-color: rgba(255, 255, 255, 0.10); }
+html[data-theme="dark"] .ind-undo-circle:disabled { border-color: rgba(255, 255, 255, 0.10); }
+
 .ind-key {
   position: relative;
-  height: 44px; padding: 0 20px;
+  height: 44px; padding: 0 22px;
   border-radius: 999px;
   border: 0.5px solid var(--card-border);
   background: var(--bg-elevated);
   color: var(--ink);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04), 0 8px 20px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 6px 16px rgba(0, 0, 0, 0.05);
   font-family: var(--font-sans); font-size: 13px; font-weight: 600;
   display: inline-flex; align-items: center; gap: 7px;
   cursor: pointer;
   will-change: transform;
-  transition: transform 180ms var(--ease-apple), background-color 150ms ease, color 150ms ease, box-shadow 180ms ease, opacity 160ms ease;
+  transition: transform 180ms var(--ease-apple), background-color 150ms ease, color 150ms ease, box-shadow 180ms ease;
 }
-.ind-key:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05), 0 12px 24px rgba(0, 0, 0, 0.08); }
+.ind-key:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.05), 0 10px 22px rgba(0, 0, 0, 0.08); }
 .ind-key:active:not(:disabled),
 .ind-key.is-key-pressed:not(:disabled) { transform: scale(0.92) !important; }
 
-/* Elegant Borderless Ghost Disabled State for Undo */
-.ind-key:disabled {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-  opacity: 0.28;
-  cursor: default;
-  pointer-events: none;
-}
-
-.ind-key.k-undo { color: var(--ink-muted); padding: 0 16px; }
-.ind-key.k-undo:hover:not(:disabled) { color: var(--ink); }
 .ind-key.k-pass { color: var(--ink-secondary); }
 .ind-key.k-pass:hover:not(:disabled),
 .ind-key.k-pass.is-lit,
@@ -418,10 +446,10 @@ html[data-theme="dark"] .sc-wave-wrap.is-scrubbing {
   box-shadow: 0 8px 22px rgba(255, 59, 48, 0.24);
 }
 
-/* Primary Focal CTA: Monochrome at rest, Warm Amber bloom on hover/lit/click */
+/* Sole Primary Dark CTA: Monochrome at rest, Warm Amber bloom on hover/lit/click */
 .ind-key.k-like {
   background: var(--ink); color: var(--bg-elevated); border-color: transparent;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.10), 0 10px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.10), 0 8px 20px rgba(0, 0, 0, 0.10);
 }
 .ind-key.k-like:hover:not(:disabled),
 .ind-key.k-like.is-lit,
@@ -432,15 +460,15 @@ html[data-theme="dark"] .sc-wave-wrap.is-scrubbing {
 
 .undo-badge {
   position: absolute; top: -4px; right: -4px;
-  min-width: 18px; height: 18px; padding: 0 5px;
+  min-width: 16px; height: 16px; padding: 0 4px;
   border-radius: 999px; background: var(--ink); color: var(--bg-elevated);
-  font-size: 10px; font-weight: 700;
+  font-size: 9.5px; font-weight: 700;
   display: none; align-items: center; justify-content: center;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
 }
 .undo-badge.visible { display: inline-flex; }
 
-/* Desktop Keyboard Shortcut Hints (Low-Contrast Whisper at Bottom Edge) */
+/* Desktop Keyboard Shortcut Hints */
 .deck-kbd-hints {
   position: absolute;
   bottom: 14px;
@@ -478,14 +506,21 @@ html[data-theme="dark"] .sc-wave-wrap.is-scrubbing {
     flex: 1 1 auto;
     min-height: 360px;
     max-height: 500px;
-    margin-bottom: 12px;
+    margin-bottom: 18px;
   }
   .sc-header { padding: 18px 20px 0; }
   .sc-lyrics-stage { padding: 10px 20px 6px; }
   .sc-prompt { font-size: 20px; -webkit-line-clamp: 4; }
   .sc-transport { padding: 6px 20px 16px; }
   .sc-wave-canvas { height: 42px; }
-  .deck-controls { margin-top: 6px; gap: 8px; width: 100%; max-width: 440px; }
+  .deck-controls { width: 100%; max-width: 440px; }
+  .deck-primary-pair { width: 100%; gap: 8px; }
+  .ind-undo-circle {
+    position: relative; right: auto; top: auto; transform: none;
+    width: 48px; height: 48px; flex-shrink: 0;
+  }
+  .ind-undo-circle:hover:not(:disabled) { transform: none; }
+  .ind-undo-circle:active:not(:disabled) { transform: scale(0.92) !important; }
   .ind-key {
     flex: 1;
     justify-content: center;
