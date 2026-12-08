@@ -6,8 +6,16 @@ import { stepSpring, createVelocityTracker } from '../utils/spring.js';
 const DIM_SHORT = { topic: '按题材', voice: '按声线', source: '按博主' };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const WAVE_COUNT = 64;
-const ROTATE_FACTOR = 0.028;
+const ROTATE_FACTOR = 0.026;
 const DEPTH_DRAG_RANGE = 140;
+
+// Deterministic shallow pendulum arc along horizontal rail (zero hand-wobble Y drift)
+function horizontalRailY(x) {
+  return Math.min(36, (x * x) * 0.00024);
+}
+function horizontalRailRot(x, maxDeg = 5) {
+  return clamp(x * ROTATE_FACTOR, -maxDeg, maxDeg);
+}
 
 // Pure ASCII leading-zero 1-decimal timestamp formatter (e.g., 00.0s / 08.7s)
 function fmtSec(ms, ratio = 1) {
@@ -451,17 +459,16 @@ export function createSwipeDeck(store, callbacks) {
     deckStack.innerHTML = '<div class="swipe-card depth-0" style="align-items:center;justify-content:center;cursor:default;"><div style="font-size:14px;color:var(--ink-muted);">已浏览完当前筛选池全部声音</div></div>';
   }
 
-  // Momentum-conserving fly-out with continuous angular velocity
-  function animateFlyOut(card, startX, startY, startRot, vxPxPerSec, vyPxPerSec, grabSign, startOpacity = 1) {
+  // Deterministic Rail Fly-Out: continues along the exact same shallow horizontal arc
+  function animateFlyOut(card, startX, vxPxPerSec, startOpacity = 1) {
     if (!card || prefersReducedMotion()) {
       cleanupCard(card);
       if (!deckStack.querySelector('.swipe-card.depth-0')) renderEmptyCard();
       return;
     }
 
-    let x = startX, y = startY, rot = startRot;
-    let vx = vxPxPerSec, vy = vyPxPerSec;
-    let omega = clamp(vx * ROTATE_FACTOR * grabSign, -120, 120);
+    let x = startX;
+    let vx = vxPxPerSec;
     let opacity = startOpacity;
     let lastT = performance.now();
     const token = {};
@@ -474,11 +481,9 @@ export function createSwipeDeck(store, callbacks) {
 
       const dir = vx >= 0 ? 1 : -1;
       vx += dir * 680 * dt;
-      vy += 320 * dt;
       x += vx * dt;
-      y += vy * dt;
-      rot = clamp(rot + omega * dt, -18, 18);
-      omega *= Math.max(0.9, 1 - 1.2 * dt);
+      const y = horizontalRailY(x);
+      const rot = horizontalRailRot(x, 10);
       opacity = Math.max(0, startOpacity - Math.max(0, Math.abs(x) - 160) / 360);
 
       card.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${rot.toFixed(2)}deg)`;
@@ -496,8 +501,6 @@ export function createSwipeDeck(store, callbacks) {
   }
 
   // Interruptible Fluid Interfaces 3-layer stack promotion
-  // depth-1 rest: scale 0.95, y 10px, contentOp 0.45 -> promotes to scale 1, y 0, contentOp 1
-  // depth-2 rest: scale 0.90, y 19px, opacity 0.55 -> promotes to scale 0.95, y 10px, opacity 1
   function promoteStackInPlace(dragProgress = 0) {
     cancelPromoteSpring();
     const p = clamp(dragProgress, 0, 1);
@@ -642,18 +645,14 @@ export function createSwipeDeck(store, callbacks) {
       topCard.style.zIndex = '5';
 
       const dx = physics?.dx ?? 0;
-      const dy = physics?.dy ?? 0;
-      const grabSign = physics?.grabSign ?? 1;
-      const rot = clamp(dx * ROTATE_FACTOR * grabSign, -5, 5);
       const minVx = direction === 'like' ? 1280 : -1280;
       const rawVx = (physics?.vx ?? 0) * 1000;
       const vx = direction === 'like' ? Math.max(minVx, rawVx) : Math.min(minVx, rawVx);
-      const vy = clamp((physics?.vy ?? -0.15) * 1000, -900, 500);
-      const dragProgress = physics?.fromGesture ? clamp(Math.hypot(dx, Math.min(0, dy)) / DEPTH_DRAG_RANGE, 0, 1) : 0;
+      const dragProgress = physics?.fromGesture ? clamp(Math.abs(dx) / DEPTH_DRAG_RANGE, 0, 1) : 0;
       const startOpacity = direction === 'pass' && physics?.fromGesture ? 0.88 : 1;
 
       promoteStackInPlace(dragProgress);
-      animateFlyOut(topCard, dx, dy, rot, vx, vy, grabSign, startOpacity);
+      animateFlyOut(topCard, dx, vx, startOpacity);
     } else {
       promoteStackInPlace(0);
     }
@@ -700,13 +699,13 @@ export function createSwipeDeck(store, callbacks) {
     deckStack.appendChild(restored);
     topCardRef = restored;
 
+    // Undo returns smoothly along the exact same horizontal rail
     if (!prefersReducedMotion()) {
       let x = last.action === 'like' ? 420 : -420;
-      let y = -18;
-      let vx = 0, vy = 0;
+      let vx = 0;
       let opacity = 0.25;
       restored.style.transition = 'none';
-      restored.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${clamp(x * ROTATE_FACTOR, -6, 6).toFixed(2)}deg)`;
+      restored.style.transform = `translate3d(${x}px, ${horizontalRailY(x).toFixed(1)}px, 0) rotate(${horizontalRailRot(x, 8).toFixed(2)}deg)`;
       restored.style.opacity = String(opacity);
       let lastT = performance.now();
 
@@ -714,11 +713,10 @@ export function createSwipeDeck(store, callbacks) {
         const dt = Math.min(0.032, Math.max(0.001, (now - lastT) / 1000));
         lastT = now;
         [x, vx] = stepSpring(x, vx, 0, dt, 320, 30);
-        [y, vy] = stepSpring(y, vy, 0, dt, 320, 30);
         opacity = Math.min(1, opacity + dt * 6.5);
-        restored.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) rotate(${clamp(x * ROTATE_FACTOR, -6, 6).toFixed(2)}deg)`;
+        restored.style.transform = `translate3d(${x.toFixed(2)}px, ${horizontalRailY(x).toFixed(2)}px, 0) rotate(${horizontalRailRot(x, 8).toFixed(2)}deg)`;
         restored.style.opacity = opacity.toFixed(3);
-        if (Math.abs(x) < 0.35 && Math.abs(y) < 0.35 && Math.abs(vx) < 2 && Math.abs(vy) < 2) {
+        if (Math.abs(x) < 0.35 && Math.abs(vx) < 2) {
           restored.style.transform = '';
           restored.style.opacity = '';
           restored.style.transition = '';
@@ -762,7 +760,8 @@ export function createSwipeDeck(store, callbacks) {
 
     const r = card._refs;
     const velTracker = createVelocityTracker(75);
-    let startX = 0, startY = 0, dx = 0, dy = 0, targetDx = 0, targetDy = 0, grabSign = 1;
+    let startX = 0, startY = 0, dx = 0, dy = 0, targetDx = 0, targetDy = 0;
+    let dragAxis = null; // Fixed rail lock: 'x' (horizontal shallow arc) or 'y' (strict vertical pull-up)
     let dragging = false, moved = false, scrubbing = false, scrubRatio = 0;
     let crossedDetent = null;
     let dragRaf = null;
@@ -811,19 +810,19 @@ export function createSwipeDeck(store, callbacks) {
       dx = targetDx;
       dy = targetDy;
 
-      const rot = clamp(dx * ROTATE_FACTOR * grabSign, -5, 5);
+      const rot = dragAxis === 'x' ? horizontalRailRot(dx, 5) : 0;
       card.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) rotate(${rot.toFixed(2)}deg)`;
 
       const threshX = window.innerWidth <= 640 ? 64 : 88;
       const threshY = window.innerWidth <= 640 ? 64 : 84;
-      const likeRatio = dx > 20 && dx >= Math.abs(dy) ? Math.min(1, (dx - 20) / (threshX - 20)) : 0;
-      const passRatio = dx < -20 && -dx >= Math.abs(dy) ? Math.min(1, (-dx - 20) / (threshX - 20)) : 0;
-      const simRatio  = dy < -20 && -dy > Math.abs(dx) ? Math.min(1, (-dy - 20) / (threshY - 20)) : 0;
+      const likeRatio = dragAxis === 'x' && dx > 20 ? Math.min(1, (dx - 20) / (threshX - 20)) : 0;
+      const passRatio = dragAxis === 'x' && dx < -20 ? Math.min(1, (-dx - 20) / (threshX - 20)) : 0;
+      const simRatio  = dragAxis === 'y' && dy < -20 ? Math.min(1, (-dy - 20) / (threshY - 20)) : 0;
 
-      // Calmly soften card opacity (1 -> 0.88) when setting aside (left swipe)
+      // Calmly soften card opacity (1 -> 0.88) when setting aside on left rail
       card.style.opacity = passRatio > 0 ? (1 - 0.12 * passRatio).toFixed(3) : '1';
 
-      // In-place Cross-fade Replacement in top-right header slot (zero extra clutter)
+      // In-place Cross-fade Replacement in top-right header slot
       const activeStampRatio = Math.max(likeRatio, passRatio, simRatio);
       if (r.headerMeta) r.headerMeta.style.opacity = (1 - activeStampRatio).toFixed(3);
       r.likeStamp.style.opacity = likeRatio.toFixed(3);
@@ -846,8 +845,9 @@ export function createSwipeDeck(store, callbacks) {
         }
       }
 
-      // WWDC Fluid Interfaces Z-depth interpolation: p = clamp(dist / 140, 0, 1)
-      const p = clamp(Math.hypot(dx, Math.min(0, dy)) / DEPTH_DRAG_RANGE, 0, 1);
+      // WWDC Fluid Interfaces Z-depth interpolation along active rail
+      const railDist = dragAxis === 'x' ? Math.abs(dx) : Math.max(0, -dy);
+      const p = clamp(railDist / DEPTH_DRAG_RANGE, 0, 1);
       if (cachedNext1) {
         const y1 = 10 * (1 - p);
         const sc1 = 0.95 + 0.05 * p;
@@ -868,7 +868,7 @@ export function createSwipeDeck(store, callbacks) {
       }
     };
 
-    const springBackCard = (initVxPxMs = 0, initVyPxMs = 0) => {
+    const springBackCard = (initVxPxMs = 0, initVyPxMs = 0, axis = dragAxis) => {
       crossedDetent = null;
       if (r.headerMeta) r.headerMeta.style.opacity = '1';
       r.likeStamp.style.opacity = '0';
@@ -886,8 +886,8 @@ export function createSwipeDeck(store, callbacks) {
       cancelActiveSpring();
       card.style.transition = 'none';
       let curX = dx, curY = dy;
-      let vx = clamp(initVxPxMs * 1000, -1600, 1600);
-      let vy = clamp(initVyPxMs * 1000, -1600, 1600);
+      let vx = axis === 'x' ? clamp(initVxPxMs * 1000, -1600, 1600) : 0;
+      let vy = axis === 'y' ? clamp(initVyPxMs * 1000, -1600, 1600) : 0;
       let lastT = performance.now();
       const n1 = cachedNext1 || deckStack.querySelector('.swipe-card.depth-1');
       const n2 = cachedNext2 || deckStack.querySelector('.swipe-card.depth-2');
@@ -895,12 +895,19 @@ export function createSwipeDeck(store, callbacks) {
       const tick = (now) => {
         const dt = Math.min(0.032, Math.max(0.001, (now - lastT) / 1000));
         lastT = now;
-        [curX, vx] = stepSpring(curX, vx, 0, dt, 320, 30);
-        [curY, vy] = stepSpring(curY, vy, 0, dt, 320, 30);
 
-        const rot = clamp(curX * ROTATE_FACTOR * grabSign, -5, 5);
+        if (axis === 'x') {
+          [curX, vx] = stepSpring(curX, vx, 0, dt, 320, 30);
+          curY = horizontalRailY(curX);
+        } else {
+          curX = 0;
+          [curY, vy] = stepSpring(curY, vy, 0, dt, 320, 30);
+        }
+
+        const rot = axis === 'x' ? horizontalRailRot(curX, 5) : 0;
         card.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
-        const p = clamp(Math.hypot(curX, Math.min(0, curY)) / DEPTH_DRAG_RANGE, 0, 1);
+        const railDist = axis === 'x' ? Math.abs(curX) : Math.max(0, -curY);
+        const p = clamp(railDist / DEPTH_DRAG_RANGE, 0, 1);
         if (n1) {
           n1.style.transform = `translate3d(0, ${(10 * (1 - p)).toFixed(2)}px, 0) scale(${(0.95 + 0.05 * p).toFixed(4)})`;
           n1.style.setProperty('--depth-content-op', (0.45 + 0.55 * p).toFixed(3));
@@ -910,7 +917,10 @@ export function createSwipeDeck(store, callbacks) {
           n2.style.opacity = (0.55 + 0.45 * p).toFixed(3);
         }
 
-        if (Math.abs(curX) < 0.3 && Math.abs(curY) < 0.3 && Math.abs(vx) < 2 && Math.abs(vy) < 2) {
+        const settled = axis === 'x'
+          ? (Math.abs(curX) < 0.3 && Math.abs(vx) < 2)
+          : (Math.abs(curY) < 0.3 && Math.abs(vy) < 2);
+        if (settled) {
           card.style.transform = '';
           card.style.transition = '';
           resetParallax();
@@ -943,12 +953,10 @@ export function createSwipeDeck(store, callbacks) {
       card.style.removeProperty('--depth-content-op');
       card._promo = null;
 
-      dragging = true; moved = false; crossedDetent = null;
+      dragging = true; moved = false; crossedDetent = null; dragAxis = null;
       startX = e.clientX; startY = e.clientY;
       dx = 0; dy = 0; targetDx = 0; targetDy = 0;
       velTracker.reset(e.clientX, e.clientY, performance.now());
-      const rect = card.getBoundingClientRect();
-      grabSign = (e.clientY - rect.top) > rect.height * 0.55 ? -0.6 : 1;
       cachedNext1 = deckStack.querySelector('.swipe-card.depth-1');
       cachedNext2 = deckStack.querySelector('.swipe-card.depth-2');
       card.classList.add('is-dragging');
@@ -961,10 +969,28 @@ export function createSwipeDeck(store, callbacks) {
       if (!dragging) return;
       const rawDx = e.clientX - startX;
       const rawDy = e.clientY - startY;
-      targetDx = rawDx;
-      targetDy = rawDy > 0 ? rawDy * 0.25 : rawDy;
       velTracker.add(e.clientX, e.clientY, performance.now());
-      if (Math.abs(rawDx) > 6 || Math.abs(rawDy) > 6) moved = true;
+
+      if (!dragAxis) {
+        if (Math.abs(rawDx) < 8 && Math.abs(rawDy) < 8) return;
+        dragAxis = Math.abs(rawDx) >= Math.abs(rawDy) ? 'x' : 'y';
+        moved = true;
+      }
+
+      if (dragAxis === 'x') {
+        // Fixed horizontal rail with deterministic shallow arc
+        targetDx = rawDx;
+        targetDy = horizontalRailY(rawDx);
+      } else {
+        // Fixed vertical rail: zero horizontal wobble, elastic resistance past pull-up limit
+        targetDx = 0;
+        if (rawDy < 0) {
+          targetDy = rawDy < -96 ? -96 + (rawDy + 96) * 0.25 : rawDy;
+        } else {
+          targetDy = Math.min(22, rawDy * 0.14);
+        }
+      }
+
       if (!dragRaf) dragRaf = requestAnimationFrame(renderDragFrame);
     });
 
@@ -984,22 +1010,23 @@ export function createSwipeDeck(store, callbacks) {
       if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = null; }
       dx = targetDx;
       dy = targetDy;
+      const lockedAxis = dragAxis;
       card.classList.remove('is-dragging');
 
       const { vx, vy } = velTracker.get();
       const threshX = window.innerWidth <= 640 ? 64 : 88;
       const threshY = window.innerWidth <= 640 ? 64 : 84;
-      const flickRight = !cancelled && (dx > threshX || (dx > 28 && vx > 0.55));
-      const flickLeft  = !cancelled && (dx < -threshX || (dx < -28 && vx < -0.55));
-      const flickUp    = !cancelled && (dy < -threshY || (dy < -32 && vy < -0.55)) && Math.abs(dy) > Math.abs(dx);
+      const flickRight = !cancelled && lockedAxis === 'x' && (dx > threshX || (dx > 28 && vx > 0.55));
+      const flickLeft  = !cancelled && lockedAxis === 'x' && (dx < -threshX || (dx < -28 && vx < -0.55));
+      const flickUp    = !cancelled && lockedAxis === 'y' && (dy < -threshY || (dy < -32 && vy < -0.55));
 
       if (flickRight) {
-        commitSwipe('like', { fromGesture: true, dx, dy, vx, vy, grabSign });
+        commitSwipe('like', { fromGesture: true, dx, vx });
       } else if (flickLeft) {
-        commitSwipe('pass', { fromGesture: true, dx, dy, vx, vy, grabSign });
+        commitSwipe('pass', { fromGesture: true, dx, vx });
       } else if (flickUp) {
         foley.detent();
-        springBackCard(vx, vy);
+        springBackCard(0, vy, 'y');
         callbacks.onOpenSimilar(item.id);
       } else {
         if (!moved && !cancelled && !e.target.closest('button')) {
@@ -1014,7 +1041,7 @@ export function createSwipeDeck(store, callbacks) {
             playTopCard(0);
           }
         }
-        springBackCard(vx, vy);
+        springBackCard(vx, vy, lockedAxis || 'x');
       }
     };
 
