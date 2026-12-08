@@ -24,7 +24,6 @@ export function createClusterOverlay(store, grid, callbacks) {
   function runSpring(onSettled) {
     stopSpring();
 
-    // Respect prefers-reduced-motion: skip spring trajectories and settle cleanly
     if (prefersReducedMotion()) {
       for (const b of bodies) {
         b.x = b.tx; b.y = b.ty; b.s = b.ts; b.o = b.to;
@@ -36,7 +35,6 @@ export function createClusterOverlay(store, grid, callbacks) {
       return;
     }
 
-    // Frame-rate independent fixed-timestep (60Hz reference) spring accumulator
     const FIXED_DT = 1000 / 60;
     let lastTime = performance.now();
     let acc = 0;
@@ -104,13 +102,18 @@ export function createClusterOverlay(store, grid, callbacks) {
   function open(anchorId, anchorRect) {
     const vpRect = viewport.getBoundingClientRect();
     const { tileW, tileH } = grid.getGeometry();
-    const w = Math.min(tileW, 196), h = tileH;
-    const stepX = w + 4, stepY = h + 4;
+    // Wide enough so code + source + hop button NEVER wrap
+    const w = Math.max(220, Math.min(tileW, 250));
+    const h = tileH;
+    const stepX = w + 6, stepY = h + 6;
 
-    const minX = vpRect.left + stepX * 2 + 12, maxX = vpRect.right - stepX * 2 - w - 12;
-    const minY = vpRect.top + stepY * 2 + 12, maxY = vpRect.bottom - stepY * 2 - h - 12;
-    const cx = maxX > minX ? Math.max(minX, Math.min(maxX, anchorRect.left)) : anchorRect.left;
-    const cy = maxY > minY ? Math.max(minY, Math.min(maxY, anchorRect.top)) : anchorRect.top;
+    // Reserve +56px at top so top ring clears .cluster-status-pill cleanly!
+    const minX = vpRect.left + stepX * 2 + 12;
+    const maxX = vpRect.right - stepX * 2 - w - 12;
+    const minY = vpRect.top + stepY * 2 + 56;
+    const maxY = vpRect.bottom - stepY * 2 - h - 14;
+    const cx = maxX > minX ? Math.max(minX, Math.min(maxX, anchorRect.left)) : (vpRect.left + vpRect.width / 2 - w / 2);
+    const cy = maxY > minY ? Math.max(minY, Math.min(maxY, anchorRect.top)) : Math.max(minY, vpRect.top + vpRect.height / 2 - h / 2);
 
     stopSpring();
     overlay.innerHTML = '';
@@ -142,6 +145,7 @@ export function createClusterOverlay(store, grid, callbacks) {
     });
     pill.querySelector('[data-pill="close"]').addEventListener('click', () => dismiss(false));
     overlay.appendChild(pill);
+
     const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svgEl.setAttribute('class', 'cluster-svg');
     overlay.appendChild(svgEl);
@@ -161,10 +165,13 @@ export function createClusterOverlay(store, grid, callbacks) {
       el.innerHTML = `
         <button class="tile-play-btn" type="button" data-role="play">${isPlaying ? STOP_SVG : PLAY_SVG}</button>
         <div class="tile-body" data-role="detail">
-          <div class="tile-title">${item.title}</div>
+          <div class="tile-head-row">
+            <div class="tile-title">${item.title}</div>
+            <span class="tile-dur">${item.duration_str}</span>
+          </div>
           <div class="tile-foot">
             <span class="tile-src">${item.code} · ${sub}</span>
-            ${isAnchor ? '<span>[ 详情 ]</span>' : `<button class="cluster-hop-btn" type="button" data-role="hop" title="以此条为新中心跃迁星团">${simPct}% 跃迁</button>`}
+            ${isAnchor ? '<span class="tile-meta-right">[ 详情 ]</span>' : `<button class="cluster-hop-btn" type="button" data-role="hop" title="以此条为新中心跃迁星团">${simPct}% 跃迁</button>`}
           </div>
         </div>
         <button class="tile-star-btn ${isStarred ? 'is-starred' : ''}" type="button" data-role="star">${isStarred ? STAR_FILLED_SVG : STAR_OUTLINE_SVG}${sc > 0 ? `<span>${sc}</span>` : ''}</button>

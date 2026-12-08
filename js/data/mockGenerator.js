@@ -14,6 +14,27 @@ export function mulberry32(seed) {
   };
 }
 
+export function buildFeatureColumns(items) {
+  const n = items.length;
+  const f0  = new Float32Array(n);
+  const dyn = new Float32Array(n);
+  const cr  = new Float32Array(n);
+  const mos = new Float32Array(n);
+  const x   = new Float32Array(n);
+  const y   = new Float32Array(n);
+
+  for (let i = 0; i < n; i++) {
+    const it = items[i];
+    f0[i]  = it.f0;
+    dyn[i] = it.dyn;
+    cr[i]  = it.cr;
+    mos[i] = it.mos;
+    x[i]   = Math.max(0.01, Math.min(0.99, (it.f0 - 70) / (340 - 70)));
+    y[i]   = Math.max(0.01, Math.min(0.99, it.dyn / 100));
+  }
+  return { f0, dyn, cr, mos, x, y };
+}
+
 export function generateMockDataset(count = TOTAL_ITEMS) {
   const rand = mulberry32(20261208);
   const items = new Array(count);
@@ -35,13 +56,31 @@ export function generateMockDataset(count = TOTAL_ITEMS) {
     const dnsmos = +(3.45 + rand() * 1.02).toFixed(2);
     const idStr = String(i + 1).padStart(4, '0');
 
+    // Acoustic features for TypedArray O(1) filtering & Canvas 2D Voice Atlas
+    const f0 = Math.round(Math.max(75, Math.min(335, vc.pitch * (0.86 + rand() * 0.28))));
+    const dyn = Math.round(12 + rand() * 84);
+    const durBonus = (duration_ms >= 3200 && duration_ms <= 7800) ? 10 : 0;
+    const cr = Math.min(99, Math.max(42, Math.round((dnsmos - 3.3) * 58 + durBonus + (dyn > 30 ? 8 : 0) + rand() * 12)));
+
+    // Deterministic shard byte-range descriptor: [shardIdx, offset, length] (~40KB slice)
+    const shardIdx = Math.floor(i / 250);
+    const shardLen = 32768 + Math.floor(rand() * 16384);
+    const shardOff = (i % 250) * 49152;
+
     items[i] = {
       id: i,
+      clip_id: `clip_${idStr}`,
       code: idStr,
-      title: `${tpl} · ${sfx}`,
+      title: tpl,
+      suffix: sfx,
       duration_ms,
       duration_str: `${(duration_ms / 1000).toFixed(1)}s`,
       dnsmos,
+      mos: dnsmos,
+      f0,
+      dyn,
+      cr,
+      sh: [shardIdx, shardOff, shardLen],
       prompt_text,
       tags: [tc.tag, vc.name, tc.emotion],
       topicClusterId: tc.id,
@@ -89,5 +128,13 @@ export function generateMockDataset(count = TOTAL_ITEMS) {
     fill(sourceBuckets[items[i].sourceEntityId], sourceNeighbors, i, 13, 7);
   }
 
-  return { items, topicNeighbors, voiceNeighbors, sourceNeighbors, kNeighbors: K_NEIGHBORS, mode: 'mock' };
+  return {
+    items,
+    columns: buildFeatureColumns(items),
+    topicNeighbors,
+    voiceNeighbors,
+    sourceNeighbors,
+    kNeighbors: K_NEIGHBORS,
+    mode: 'mock'
+  };
 }

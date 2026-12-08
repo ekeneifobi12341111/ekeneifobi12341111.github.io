@@ -1,10 +1,8 @@
-/* DIA Flat Horizontal Audio Strips & Spring-Physics Cluster Overlay */
+/* DIA High-Scannability 4-5 Col Flat Strips + Horizon Voiceprint + Constellation Overlay */
 .viewport {
-  position: absolute;
-  inset: 0;
+  position: absolute; inset: 0;
   overflow-y: auto; overflow-x: hidden;
-  background: var(--bg);
-  padding: var(--gutter);
+  background: var(--bg); padding: var(--gutter);
   will-change: scroll-position;
 }
 .viewport.drawer-open { right: var(--drawer-w); }
@@ -15,134 +13,110 @@
 .tile {
   position: absolute; top: 0; left: 0;
   background: var(--surface); color: var(--ink);
-  border: 1px solid var(--frame);
+  border: 1px solid var(--frame); border-radius: 3px;
   display: flex; flex-direction: row; align-items: stretch;
-  cursor: pointer; overflow: hidden;
-  contain: strict;
+  cursor: pointer; overflow: hidden; contain: strict;
   transition: background-color 110ms ease, color 110ms ease, border-color 110ms ease;
 }
 .tile:hover, .tile:focus-visible { background: var(--hover-bg); border-color: var(--frame-strong); outline: none; }
 .tile.is-playing { background: var(--tile-dark) !important; color: var(--bg) !important; border-color: var(--tile-dark) !important; }
-.tile.is-locked { border-color: var(--frame-strong); outline: 1px solid var(--frame-strong); outline-offset: -2px; z-index: 4; }
+.tile.is-locked { border-color: var(--sig-orange); outline: 1px solid var(--sig-orange); outline-offset: -2px; z-index: 4; }
 
 .tile-play-btn {
   width: 46px; flex-shrink: 0;
-  border: none; border-right: 1px solid var(--frame);
+  border: none; border-right: 1px solid var(--line);
   background: transparent; color: inherit;
   display: flex; align-items: center; justify-content: center;
   cursor: pointer; padding: 0;
 }
 .tile-play-btn:hover { background: var(--tile-dark); color: var(--bg); }
-.tile.is-playing .tile-play-btn:hover, .cluster-tile.is-playing .tile-play-btn:hover { background: var(--bg); color: var(--tile-dark); }
-.tile-play-btn svg { width: 16px; height: 16px; fill: currentColor; display: block; }
+.tile.is-playing .tile-play-btn { color: var(--sig-orange); }
+.tile-play-btn svg { width: 15px; height: 15px; fill: currentColor; display: block; }
 
-.tile-body { flex: 1; min-width: 0; padding: 7px 8px 7px 9px; display: flex; flex-direction: column; justify-content: space-between; }
-.tile-title { font-size: 11.5px; font-weight: 400; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tile-foot { display: flex; justify-content: space-between; align-items: center; font-family: var(--font-mono); font-size: 9.5px; opacity: 0.58; }
-.tile-src { font-family: var(--font-sans); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 72%; }
+.tile-body {
+  position: relative; flex: 1; min-width: 0;
+  padding: 8px 10px 13px;
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+.tile-head-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.tile-title { font-size: 12.5px; font-weight: 500; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-dur { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-muted); flex-shrink: 0; }
+.tile.is-playing .tile-dur { color: var(--bg); opacity: 0.78; }
+
+.tile-foot {
+  display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-muted);
+  white-space: nowrap;
+}
+.tile.is-playing .tile-foot { color: var(--bg); opacity: 0.78; }
+.tile-src { font-family: var(--font-sans); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tile-meta-right { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; white-space: nowrap; }
+.tile-sfx-badge { font-family: var(--font-mono); font-size: 9px; padding: 0 4px; border: 1px solid var(--frame); border-radius: 2px; opacity: 0.8; }
+.tile-qc { width: 5px; height: 5px; border-radius: 50%; background: var(--sig-green); display: inline-block; flex-shrink: 0; }
+
+/* Horizon voiceprint sparkline along bottom edge — NEVER overlaps duration or text! */
+.tile-spark {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 10px;
+  display: flex; align-items: flex-end; gap: 2px; padding: 0 8px;
+  opacity: 0.09; pointer-events: none;
+}
+.tile-spark i { flex: 1; background: currentColor; display: block; }
+.tile.is-playing .tile-spark { opacity: 0.22; }
 
 .tile-star-btn {
-  width: 40px; flex-shrink: 0;
+  width: 42px; flex-shrink: 0;
   border: none; border-left: 1px solid transparent;
   background: transparent; color: var(--ink-faint);
   display: flex; align-items: center; justify-content: center; gap: 2px;
-  font-family: var(--font-mono); font-size: 9.5px;
+  font-family: var(--font-mono); font-size: 10px;
   cursor: pointer; padding: 0;
 }
-.tile-star-btn:hover { color: var(--ink); border-left-color: var(--frame); }
-.tile-star-btn.is-starred { color: var(--ink); }
-.tile.is-playing .tile-star-btn, .cluster-tile.is-playing .tile-star-btn, .cluster-tile.is-anchor .tile-star-btn { color: var(--bg); }
+.tile-star-btn:hover { color: var(--sig-amber); border-left-color: var(--line); }
+.tile-star-btn.is-starred { color: var(--sig-amber); }
 .tile-star-btn svg { width: 14px; height: 14px; display: block; }
 
-.tile-progress { position: absolute; left: 0; bottom: 0; height: 2px; width: 0%; background: var(--bg); z-index: 3; pointer-events: none; }
+.tile-progress { position: absolute; left: 0; bottom: 0; height: 2px; width: 0%; background: var(--sig-orange); z-index: 3; pointer-events: none; }
 .tile.is-dwelling::after, .cluster-tile.is-dwelling::after {
-  content: ''; position: absolute; left: 0; bottom: 0; height: 2.5px; width: 100%;
-  background: var(--ink); transform-origin: left center;
-  animation: dwellSweep 550ms linear forwards; pointer-events: none; z-index: 3;
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(255, 77, 0, 0.08), rgba(255, 77, 0, 0.16));
+  transform-origin: left center;
+  animation: dwellSweep 550ms linear forwards; pointer-events: none; z-index: 1;
 }
 @keyframes dwellSweep { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
+.tile.is-jump-pulse { animation: jumpPulse 650ms ease-out 1; }
+@keyframes jumpPulse { 0%, 35% { background: var(--sig-orange); color: #FFFFFF; } 100% { background: var(--surface); color: var(--ink); } }
+
+/* Constellation Overlay */
 .cluster-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 35; overflow: hidden; }
 .cluster-backdrop { position: fixed; inset: 0; top: var(--nav-h); pointer-events: auto; }
+.cluster-svg { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.cluster-svg line { stroke: var(--frame-strong); stroke-width: 1; stroke-opacity: 0.22; }
 .cluster-status-pill {
-  position: fixed;
-  top: calc(var(--nav-h) + 14px);
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--tile-dark);
-  color: var(--bg);
-  padding: 6px 14px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  pointer-events: auto;
-  z-index: 12;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.cluster-status-pill button {
-  background: none; border: none; color: inherit;
+  position: fixed; top: calc(var(--nav-h) + 12px); left: 50%; transform: translateX(-50%);
+  background: var(--tile-dark); color: var(--bg);
+  padding: 6px 14px; border-radius: 4px;
   font-family: var(--font-mono); font-size: 11px;
-  cursor: pointer; padding: 0; opacity: 0.78;
+  pointer-events: auto; z-index: 12; display: flex; align-items: center; gap: 12px; white-space: nowrap;
 }
+.cluster-status-pill button { background: none; border: none; color: inherit; font-family: var(--font-mono); font-size: 11px; cursor: pointer; padding: 0; opacity: 0.8; }
 .cluster-status-pill button:hover { opacity: 1; text-decoration: underline; }
 
 .cluster-tile {
   position: absolute; top: 0; left: 0;
   background: var(--surface); color: var(--ink);
-  border: 1px solid var(--frame-strong);
+  border: 1px solid var(--frame-strong); border-radius: 3px;
   display: flex; flex-direction: row; align-items: stretch;
   cursor: pointer; pointer-events: auto; overflow: hidden;
   contain: strict; will-change: transform, opacity;
 }
 .cluster-tile.is-anchor, .cluster-tile.is-playing { background: var(--tile-dark) !important; color: var(--bg) !important; z-index: 8; }
+.cluster-hop-btn { background: none; border: none; color: inherit; font-family: var(--font-mono); font-size: 10px; cursor: pointer; padding: 0; opacity: 0.82; white-space: nowrap; flex-shrink: 0; }
+.cluster-hop-btn:hover { opacity: 1; text-decoration: underline; }
 
 .empty-state { padding: 80px 24px; text-align: center; font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); }
 
 @media (max-width: 640px) {
-  .tile-play-btn { width: 50px; }
+  .tile-play-btn { width: 48px; }
   .tile-star-btn { width: 44px; }
-  .tile-title { font-size: 13px; }
 }
-
-/* Subtle 10% voiceprint sparkline inside each virtual grid strip */
-.tile-body { position: relative; }
-.tile-spark {
-  position: absolute;
-  right: 6px; top: 6px; bottom: 6px;
-  width: 48px;
-  display: flex; align-items: flex-end; gap: 1.5px;
-  opacity: 0.1;
-  pointer-events: none;
-}
-.tile-spark i { flex: 1; background: currentColor; display: block; }
-.tile.is-playing .tile-spark { opacity: 0.24; }
-
-/* Cross-view context jump highlight pulse */
-.tile.is-jump-pulse {
-  animation: jumpPulse 650ms ease-out 1;
-}
-@keyframes jumpPulse {
-  0%, 35% { background: var(--tile-dark); color: var(--bg); }
-  100% { background: var(--surface); color: var(--ink); }
-}
-
-/* Constellation radial SVG lines & similarity badge */
-.cluster-svg {
-  position: fixed;
-  inset: 0;
-  width: 100%; height: 100%;
-  pointer-events: none;
-  z-index: 2;
-}
-.cluster-svg line {
-  stroke: var(--frame-strong);
-  stroke-width: 1;
-  stroke-opacity: 0.22;
-}
-.cluster-hop-btn {
-  background: none; border: none; color: inherit;
-  font-family: var(--font-mono); font-size: 9.5px;
-  cursor: pointer; padding: 0; opacity: 0.72;
-}
-.cluster-hop-btn:hover { opacity: 1; text-decoration: underline; }

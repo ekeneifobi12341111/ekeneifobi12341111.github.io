@@ -6,6 +6,7 @@ export function createDetailDrawer(store, callbacks) {
   const drawer = document.getElementById('detailDrawer');
   const viewport = document.getElementById('viewport');
   const deckStage = document.getElementById('deckStage');
+  const atlasStage = document.getElementById('atlasStage');
   const kicker = document.getElementById('drawerKicker');
   const titleEl = document.getElementById('drawerTitle');
   const metaEl = document.getElementById('drawerMeta');
@@ -27,30 +28,26 @@ export function createDetailDrawer(store, callbacks) {
     const dpr = window.devicePixelRatio || 1;
     const w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
     ctx.clearRect(0, 0, w, h);
 
-    // Static high-contrast amplitude envelope bars
-    const bars = 36;
+    // 48-bar mirrored specimen waveform on dark card-bg track
+    const bars = 48;
     const bw = w / bars;
-    const activeBars = Math.floor(progress * bars);
+    const activeBars = progress > 0 ? Math.floor(progress * bars) : -1;
+    const srcBars = stageItem ? stageItem.bars : [35, 50, 70, 45, 65, 80, 55, 40, 60, 50, 75, 45];
     for (let i = 0; i < bars; i++) {
-      const env = stageItem ? stageItem.bars[i % stageItem.bars.length] / 100 : 0.25;
+      const env = srcBars[i % srcBars.length] / 100;
       const bh = Math.max(5 * dpr, env * h * 0.72);
-      ctx.fillStyle = i <= activeBars
-        ? (dark ? '#0A0A0A' : '#FFFFFF')
-        : (dark ? 'rgba(10,10,10,0.28)' : 'rgba(255,255,255,0.26)');
+      ctx.fillStyle = i <= activeBars ? '#FFFFFF' : 'rgba(255, 255, 255, 0.25)';
       ctx.fillRect(i * bw + 1.5 * dpr, (h - bh) / 2, Math.max(1.5, bw - 3 * dpr), bh);
     }
 
-    // Playhead cursor line
     if (progress > 0) {
-      ctx.fillStyle = dark ? '#0A0A0A' : '#FFFFFF';
+      ctx.fillStyle = '#FF4D00';
       ctx.fillRect(w * progress, 0, 1.5 * dpr, h);
     }
-    // Hover vertical time cursor line
     if (hoverRatio !== null) {
-      ctx.fillStyle = dark ? 'rgba(10,10,10,0.5)' : 'rgba(255,255,255,0.55)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
       ctx.fillRect(w * hoverRatio, 0, 1 * dpr, h);
     }
   }
@@ -103,7 +100,7 @@ export function createDetailDrawer(store, callbacks) {
       : state.dimension === 'voice' ? `声线 / ${anchor.voiceName}`
       : `博主与来源 / ${anchor.sourceEntity}`;
     titleEl.textContent = `${anchor.code}  ${anchor.title}`;
-    metaEl.innerHTML = `<span>${anchor.sourceEntity}</span><span>${anchor.sourceCategory} · ${anchor.ipMode}</span><span>DNSMOS ${anchor.dnsmos}</span><span>${anchor.platform} ${anchor.year}</span>`;
+    metaEl.innerHTML = `<span>${anchor.sourceEntity}</span><span>F0 ${anchor.f0}Hz · DYN ${anchor.dyn}</span><span>复刻分 ${anchor.cr}</span><span>MOS ${anchor.dnsmos}</span>`;
 
     const ids = [anchorId, ...getNeighbors(anchorId)];
     listEl.innerHTML = '';
@@ -124,12 +121,16 @@ export function createDetailDrawer(store, callbacks) {
         <div class="d-item-meta"><span>${item.sourceEntity}</span><span>${item.voiceName}</span><span>DNSMOS ${item.dnsmos}</span><span>${item.platform} ${item.year}</span></div>
         <div class="d-prompt">${item.prompt_text}</div>
         <div class="d-actions">
-          <button class="d-btn" type="button" data-action="play">${isPlaying ? '[ 停止 ]' : '[ 试听 ]'}</button>
-          <button class="d-btn" type="button" data-action="star">${isStarred ? `[ ★ ${sc} ]` : '[ ☆ 贴星 ]'}</button>
-          <button class="d-btn" type="button" data-action="copy">[ 复制台词 ]</button>
-          <button class="d-btn" type="button" data-action="wav">[ 24k WAV ]</button>
-          <button class="d-btn" type="button" data-action="swipeFrom">[ 从此划卡 ]</button>
-          ${idx !== 0 ? '<button class="d-btn" type="button" data-action="focus">[ 展开 ]</button>' : ''}
+          <div class="d-actions-primary">
+            <button class="d-btn" type="button" data-action="play">${isPlaying ? '■ 停止' : '▶ 试听'}</button>
+            <button class="d-btn ${isStarred ? 'is-starred' : ''}" type="button" data-action="star">${isStarred ? `★ ${sc}` : '☆ 贴星'}</button>
+            <button class="d-btn" type="button" data-action="copy">复制</button>
+          </div>
+          <div class="d-actions-tools">
+            <button class="d-btn tool" type="button" data-action="wav" title="导出 24kHz 单声道 WAV">WAV</button>
+            <button class="d-btn tool" type="button" data-action="swipeFrom" title="从本条切入划卡流">划卡</button>
+            ${idx !== 0 ? '<button class="d-btn tool" type="button" data-action="focus" title="以此条展开相似16条">展开</button>' : ''}
+          </div>
         </div>
         <div class="tile-progress"></div>
       `;
@@ -145,6 +146,8 @@ export function createDetailDrawer(store, callbacks) {
     drawer.classList.add('open');
     viewport.classList.add('drawer-open');
     deckStage?.classList.add('drawer-open');
+    atlasStage?.classList.add('drawer-open');
+    callbacks.onDrawerToggle?.(true);
     renderContent(anchorId);
     state.playSource = 'click';
     audioEngine.play(state.dataset.items[anchorId]);
@@ -155,6 +158,8 @@ export function createDetailDrawer(store, callbacks) {
     drawer.classList.remove('open');
     viewport.classList.remove('drawer-open');
     deckStage?.classList.remove('drawer-open');
+    atlasStage?.classList.remove('drawer-open');
+    callbacks.onDrawerToggle?.(false);
     if (state.mode === 'LOCKED_DETAIL') state.mode = 'IDLE';
   }
 
@@ -181,11 +186,11 @@ export function createDetailDrawer(store, callbacks) {
       await copyTextSafe(item.prompt_text);
       showToast(`已复制 ${item.code} prompt_text`);
     } else if (act === 'wav') {
-      btn.textContent = '[ 编码中 ]';
+      btn.textContent = '...';
       try {
         triggerBlobDownload(await audioEngine.exportWav(item, 24000), `${item.code}_24k_mono.wav`);
         showToast(`已导出 24kHz 单声道 WAV`);
-      } finally { btn.textContent = '[ 24k WAV ]'; }
+      } finally { btn.textContent = 'WAV'; }
     } else if (act === 'swipeFrom') {
       callbacks.onSwipeFrom(id);
     } else if (act === 'focus') {
@@ -200,7 +205,7 @@ export function createDetailDrawer(store, callbacks) {
       const active = Number(row.dataset.id) === playingId;
       row.classList.toggle('is-playing-row', active);
       const pBtn = row.querySelector('button[data-action="play"]');
-      if (pBtn) pBtn.textContent = active ? '[ 停止 ]' : '[ 试听 ]';
+      if (pBtn) pBtn.textContent = active ? '■ 停止' : '▶ 试听';
       const bar = row.querySelector('.tile-progress');
       if (bar) bar.style.width = active ? `${(progress * 100).toFixed(1)}%` : '0%';
     });
@@ -224,7 +229,8 @@ export function createDetailDrawer(store, callbacks) {
     if (!btn) return;
     const st = state.starSync.myStarred.has(id);
     const sc = state.starSync.starCounts[id] || 0;
-    btn.textContent = st ? `[ ★ ${sc} ]` : '[ ☆ 贴星 ]';
+    btn.classList.toggle('is-starred', st);
+    btn.textContent = st ? `★ ${sc}` : '☆ 贴星';
   }
 
   return { open, close, renderContent, syncAudio, syncStar, drawStage };

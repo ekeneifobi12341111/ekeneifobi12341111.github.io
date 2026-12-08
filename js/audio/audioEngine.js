@@ -10,7 +10,9 @@ class SingletonAudioEngine {
     this.masterGain = null;
     this.analyser = null;
     this.freqData = null;
-    this.lru = new Map();
+    this.lru = new Map();        // Decoded AudioBuffer LRU (max 50)
+    this.rawBlobLru = new Map(); // Raw .webm Blob LRU (max 50, works before AudioContext unlock!)
+    this.inFlight = new Map();   // Deduplicate concurrent Range prefetches
     this.maxCache = 50;
     this.current = null;
     this.playToken = 0;
@@ -48,18 +50,40 @@ class SingletonAudioEngine {
     }
   }
 
-  getCached(id) {
-    if (!this.lru.has(id)) return null;
-    const buf = this.lru.get(id);
-    this.lru.delete(id);
-    this.lru.set(id, buf);
-    return buf;
+  _lruGet(map, id) {
+    if (!map.has(id)) return null;
+    const val = map.get(id);
+    map.delete(id);
+    map.set(id, val);
+    return val;
   }
 
-  putCached(id, buf) {
-    if (this.lru.has(id)) this.lru.delete(id);
-    this.lru.set(id, buf);
-    if (this.lru.size > this.maxCache) this.lru.delete(this.lru.keys().next().value);
+  _lruPut(map, id, val) {
+    if (map.has(id)) map.delete(id);
+    map.set(id, val);
+    if (map.size > this.maxCache) map.delete(map.keys().next().value);
+  }
+
+  getCached(id) { return this._lruGet(this.lru, id); }
+  putCached(id, buf) { this._lruPut(this.lru, id, buf); }
+
+  async fetchAndCacheRawBlob(item) {
+    const hit = this._lruGet(this.rawBlobLru, item.id);
+    if (hit) return hit;
+    if (this.inFlight.has(item.id)) return this.inFlight.get(item.id);
+
+    const p = (async () => {
+      try {
+        const ab = await fetchAudioBytes(item);
+        const blob = new Blob([ab], { type: 'audio/webm; codecs=opus' });
+        this._lruPut(this.rawBlobLru, item.id, blob);
+        return blob;
+      } finally {
+        this.inFlight.delete(item.id);
+      }
+    })();
+    this.inFlight.set(item.id, p);
+    return p;
   }
 
   synthesizeBuffer(item) {
@@ -74,7 +98,7 @@ class SingletonAudioEngine {
     const rng = mulberry32(item.id * 9973 + 17);
     const syllables = 5 + Math.floor(rng() * 5);
     const sylDur = durSec / syllables;
-    const baseF0 = vc.pitch * (0.93 + rng() * 0.14);
+    const baseF0 = (item.f0 || vc.pitch) * (0.96 + rng() * 0.08);
 
     let p1 = 0, p2 = 0, p3 = 0;
     for (let i = 0; i < length; i++) {
@@ -106,7 +130,8 @@ class SingletonAudioEngine {
     let buf;
     if (this.datasetMode === 'production') {
       try {
-        const bytes = await fetchAudioBytes(item);
+        const rawBlob = await this.fetchAndCacheRawBlob(item);
+        const bytes = await rawBlob.arrayBuffer();
         try { buf = await ctx.decodeAudioData(bytes.slice(0)); }
         catch (err) {
           const wasm = getWasmOpusDecoder();
@@ -123,11 +148,20 @@ class SingletonAudioEngine {
     return buf;
   }
 
-  /** Silent background preload into 50-item LRU cache (zero playback interruption) */
-  preload(item) {
-    if (!item || this.lru.has(item.id) || !this.ctx) return;
-    void this.getOrLoadBuffer(item).catch(() => {});
+  /** Hover Prefetch: warms byte-range Blob LRU (even before AudioContext unlock) + decoded buffer */
+  prefetch(item) {
+    if (!item) return;
+    if (this.datasetMode === 'production' && !this.rawBlobLru.has(item.id)) {
+      void this.fetchAndCacheRawBlob(item).then(() => {
+        if (this.ctx && !this.lru.has(item.id)) void this.getOrLoadBuffer(item).catch(() => {});
+      }).catch(() => {});
+    } else if (this.ctx && !this.lru.has(item.id)) {
+      void this.getOrLoadBuffer(item).catch(() => {});
+    }
   }
+
+  /** Silent background preload into 50-item LRU cache */
+  preload(item) { this.prefetch(item); }
 
   onEnded(fn) {
     this.endListeners.add(fn);
@@ -172,7 +206,6 @@ class SingletonAudioEngine {
       return;
     }
 
-    // Discard stale async load if stop() or a newer play() fired while awaiting
     if (token !== this.playToken) return;
     this._teardownCurrent();
 
@@ -230,6 +263,16 @@ class SingletonAudioEngine {
 
   async exportWav(item, rate = 24000) {
     return encodeAudioBufferToWav(await this.getOrLoadBuffer(item), rate);
+  }
+
+  /** Returns cached .webm Blob (zero re-fetch in production) or 24kHz WAV Blob in mock mode */
+  async getRawOrExportBlob(item) {
+    const cachedRaw = this._lruGet(this.rawBlobLru, item.id);
+    if (cachedRaw) return cachedRaw;
+    if (this.datasetMode === 'production') {
+      try { return await this.fetchAndCacheRawBlob(item); } catch (_) {}
+    }
+    return this.exportWav(item, 24000);
   }
 }
 

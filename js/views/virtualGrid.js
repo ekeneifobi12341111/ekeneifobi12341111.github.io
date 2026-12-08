@@ -12,20 +12,20 @@ export function createVirtualGrid(store, callbacks) {
   const mountedNodes = new Map();
   const nodePool = [];
   const neededScratch = new Set();
-  let cols = 6, tileW = 180, tileH = 56;
+  let cols = 4, tileW = 240, tileH = 64;
   let hoverTimer = null, hoverEl = null, hoverPreviewedId = null;
 
   function computeMetrics() {
     const w = Math.max(260, viewport.clientWidth - GUTTER * 2);
-    if (w >= 1520) cols = 7;
-    else if (w >= 1200) cols = 6;
-    else if (w >= 960) cols = 5;
-    else if (w >= 720) cols = 4;
-    else if (w >= 520) cols = 3;
+    // Cap desktop columns to 4-5 for high scannability (tileW ~ 240-280px)
+    if (w >= 1440) cols = 5;
+    else if (w >= 1080) cols = 4;
+    else if (w >= 768) cols = 3;
+    else if (w >= 520) cols = 2;
     else cols = 1;
 
     tileW = Math.floor((w - GUTTER * (cols - 1)) / cols);
-    tileH = w < 520 ? 62 : 56;
+    tileH = 64;
     const totalRows = Math.ceil(state.filteredCount / cols);
     gridCanvas.style.height = `${totalRows * (tileH + GUTTER)}px`;
   }
@@ -42,9 +42,18 @@ export function createVirtualGrid(store, callbacks) {
     el.innerHTML = `
       <button class="tile-play-btn" type="button" data-role="play">${PLAY_SVG}</button>
       <div class="tile-body" data-role="cluster" title="点击聚类查看相似音频">
+        <div class="tile-head-row">
+          <div class="tile-title"></div>
+          <span class="tile-dur"></span>
+        </div>
+        <div class="tile-foot">
+          <span class="tile-src"></span>
+          <span class="tile-meta-right">
+            <span class="tile-qc" title="DNSMOS >= 4.0"></span>
+            <span class="tile-sfx-badge"></span>
+          </span>
+        </div>
         <div class="tile-spark"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <div class="tile-title"></div>
-        <div class="tile-foot"><span class="tile-src"></span><span class="tile-dur"></span></div>
       </div>
       <button class="tile-star-btn" type="button" data-role="star" title="贴小星星">${STAR_OUTLINE_SVG}</button>
       <div class="tile-progress"></div>
@@ -53,8 +62,10 @@ export function createVirtualGrid(store, callbacks) {
       playBtn: el.querySelector('.tile-play-btn'),
       starBtn: el.querySelector('.tile-star-btn'),
       titleEl: el.querySelector('.tile-title'),
-      srcEl: el.querySelector('.tile-src'),
       durEl: el.querySelector('.tile-dur'),
+      srcEl: el.querySelector('.tile-src'),
+      qcEl: el.querySelector('.tile-qc'),
+      sfxEl: el.querySelector('.tile-sfx-badge'),
       sparkBars: el.querySelectorAll('.tile-spark i'),
       progEl: el.querySelector('.tile-progress'),
       boundId: -1, boundDim: '', lastPlaying: false, lastStarred: false, lastStarCount: -1
@@ -69,8 +80,11 @@ export function createVirtualGrid(store, callbacks) {
       const sub = state.dimension === 'voice' ? item.voiceName : item.sourceEntity;
       el.dataset.id = String(item.id);
       r.titleEl.textContent = item.title;
-      r.srcEl.textContent = `${item.code} · ${sub}`;
       r.durEl.textContent = item.duration_str;
+      r.srcEl.textContent = `${item.code} · ${sub}`;
+      r.qcEl.style.display = item.dnsmos >= 4.0 ? 'inline-block' : 'none';
+      r.sfxEl.textContent = item.suffix || '';
+      r.sfxEl.style.display = item.suffix ? 'inline-block' : 'none';
       for (let b = 0; b < 12; b++) r.sparkBars[b].style.height = `${item.bars[b]}%`;
       r.boundId = item.id;
       r.boundDim = state.dimension;
@@ -161,11 +175,14 @@ export function createVirtualGrid(store, callbacks) {
   }
 
   gridCanvas.addEventListener('mouseover', (e) => {
-    if (state.viewMode !== 'grid' || state.mode === 'CLUSTERED' || !state.hoverPlayEnabled) return;
-    if (e.target.closest('[data-role="star"]')) { cancelHoverPlay(); stopIfHoverPlaying(); return; }
+    if (state.viewMode !== 'grid' || state.mode === 'CLUSTERED') return;
     const tile = e.target.closest('.tile');
     if (!tile) return;
     const id = Number(tile.dataset.id);
+    // Hover Prefetch: silently warm 40KB HTTP Range shard into 50-item LRU for 0ms click-to-play
+    audioEngine.prefetch(state.dataset.items[id]);
+    if (!state.hoverPlayEnabled) return;
+    if (e.target.closest('[data-role="star"]')) { cancelHoverPlay(); stopIfHoverPlaying(); return; }
     if ((state.playSource === 'click' && state.playingId !== null) || state.playingId === id || hoverPreviewedId === id) return;
     if (hoverEl === tile && hoverTimer) return;
     cancelHoverPlay();
@@ -223,7 +240,6 @@ export function createVirtualGrid(store, callbacks) {
     if (!scrollRaf) scrollRaf = requestAnimationFrame(() => { scrollRaf = null; render(false); });
   }, { passive: true });
 
-  // Full keyboard navigation inside 10K grid (arrows + Space + S + Enter)
   gridCanvas.addEventListener('keydown', (e) => {
     const tile = e.target.closest('.tile');
     if (!tile) return;

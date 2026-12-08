@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>DIA / TTS INDEX 10K</title>
+  <title>DIA / AUDIO SPECIMEN 10K</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles/tokens.css" />
   <link rel="stylesheet" href="./styles/layout.css" />
   <link rel="stylesheet" href="./styles/deck.css" />
@@ -16,48 +16,74 @@
 <body>
   <header class="topbar" role="banner">
     <div class="nav-left">
-      <div class="brand" id="btnResetAll" title="重置全部筛选并返回顶部">DIA <span>/ 声标</span></div>
-      <nav class="nav-dims nav-view-switch" aria-label="视图模式">
-        <button id="viewSwipe" class="dia-link active" type="button">划卡</button>
-        <button id="viewGrid" class="dia-link" type="button">索引</button>
-      </nav>
+      <div class="brand" id="btnResetAll" title="重置全部筛选并返回顶部">DIA<span>/10K</span></div>
+      <div class="seg-control" role="tablist" aria-label="视图模式">
+        <button id="viewSwipe" class="seg-item active" type="button" role="tab" aria-selected="true">划卡</button>
+        <button id="viewGrid" class="seg-item" type="button" role="tab" aria-selected="false">索引</button>
+        <button id="viewAtlas" class="seg-item" type="button" role="tab" aria-selected="false">星图</button>
+      </div>
       <nav class="nav-dims" id="navDims" aria-label="聚合维度">
+        <span class="dim-prefix">维度</span>
         <button id="dimTopic" class="dia-link active" type="button" data-dim="topic">题材</button>
         <button id="dimVoice" class="dia-link" type="button" data-dim="voice">声线</button>
-        <button id="dimSource" class="dia-link" type="button" data-dim="source">博主/来源</button>
+        <button id="dimSource" class="dia-link" type="button" data-dim="source">来源</button>
       </nav>
       <span class="nav-count" id="statMatched">10,000</span>
     </div>
 
     <div class="nav-right">
-      <span class="nav-playing" id="statPlaying">
-        <span id="statPlayingTitle"></span>
-        <button id="btnStop" class="dia-bracket" type="button">[ 停止 ]</button>
-      </span>
-      <button id="toggleRadio" class="dia-bracket swipe-only-ctrl" type="button" aria-pressed="false" title="盲听电台模式：播完自动切下一张">[ 自动连播: 关 ]</button>
-      <button id="toggleHoverPlay" class="dia-bracket grid-only-ctrl" type="button" aria-pressed="false" title="索引视图下停留 550ms 自动试听">[ 悬停试听: 关 ]</button>
-      <button id="toggleFoley" class="dia-bracket" type="button" aria-pressed="true" title="开关 20ms 交互微音效">[ 音效: 开 ]</button>
-      <button id="filterStarred" class="dia-bracket" type="button" aria-pressed="false" title="仅看已贴小星星的音频">★ <span id="statStarCount">0</span></button>
-      <button id="btnToggleFilter" class="dia-bracket" type="button" aria-expanded="false">[ 筛选 ]</button>
-      <button id="btnOpenCmd" class="dia-bracket" type="button" title="打开命令与全局搜索 (⌘K / /)">[ ⌘K ]</button>
-      <button id="btnTheme" class="dia-bracket" type="button">[ 暗色 ]</button>
+      <button id="btnOpenCmd" class="cmd-trigger" type="button" title="搜索台词或执行命令 (⌘K / /)">
+        <span>搜索 / 命令...</span>
+        <kbd>⌘K</kbd>
+      </button>
+      <button id="btnToggleFilter" class="tb-btn" type="button" aria-expanded="false">筛选</button>
+      <button id="filterStarred" class="tb-btn star-tb" type="button" aria-pressed="false" title="查看星标音频（移动端 2+ 条可拉起 A/B 对比）">
+        <span class="sig-star">★</span> <span id="statStarCount">0</span>
+      </button>
+      <div class="prefs-wrap">
+        <button id="btnPrefs" class="tb-icon-btn" type="button" aria-expanded="false" title="播放偏好设置与导出">⚙</button>
+        <div class="prefs-popover" id="prefsPopover">
+          <div class="pref-row">
+            <span>自动连播（电台模式）</span>
+            <button id="toggleRadio" class="pref-switch" type="button" aria-pressed="false">关</button>
+          </div>
+          <div class="pref-row">
+            <span>索引悬停试听（550ms）</span>
+            <button id="toggleHoverPlay" class="pref-switch" type="button" aria-pressed="false">关</button>
+          </div>
+          <div class="pref-row">
+            <span>微拟物交互音效</span>
+            <button id="toggleFoley" class="pref-switch active" type="button" aria-pressed="true">开</button>
+          </div>
+          <div class="pref-row">
+            <span>全局音量</span>
+            <input id="volSlider" class="vol-slider" type="range" min="0" max="1" step="0.02" value="0.75" aria-label="音量" />
+          </div>
+          <div class="pref-row pref-actions">
+            <button id="btnExportTtsZip" class="dia-bracket" type="button" title="打包 .webm/.wav 与 CosyVoice/F5-TTS/Fish-Speech 清单">[ 导出 TTS 包 (.zip) ]</button>
+            <button id="btnExportStars" class="dia-bracket" type="button">[ 推理 JSON ]</button>
+          </div>
+        </div>
+      </div>
+      <button id="btnTheme" class="tb-icon-btn" type="button" title="切换明暗主题">◐</button>
     </div>
   </header>
 
-  <!-- Active Filter Chips Strip (visible whenever filters are active & subbar is collapsed) -->
+  <!-- Active Filter Chips Strip -->
   <div class="active-chips" id="activeChips" aria-label="已生效筛选条件"></div>
 
+  <!-- Smooth Collapsible Filter Bar (Single Horizontal Scroll Row on Mobile) -->
   <div class="subbar" id="subbar">
     <div class="subbar-inner">
       <div class="subbar-group">
-        <input id="searchInput" class="dia-input" type="text" placeholder="搜索名称 / 博主 / 影视纪录片 / 台词..." autocomplete="off" />
+        <input id="searchInput" class="dia-input" type="text" placeholder="实时过滤名称 / 博主 / 影视 / 台词..." autocomplete="off" />
         <button id="searchClear" class="dia-bracket" type="button" style="display:none;">[ 清空 ]</button>
       </div>
       <div class="subbar-group">
         <select id="mobileDimSelect" class="dia-select mobile-only-ctrl" aria-label="聚合维度">
           <option value="topic">维度：题材</option>
           <option value="voice">维度：声线</option>
-          <option value="source">维度：博主/来源</option>
+          <option value="source">维度：来源</option>
         </select>
         <select id="filterSourceType" class="dia-select" aria-label="来源分类">
           <option value="">全部来源</option>
@@ -82,48 +108,78 @@
           <option value="2022">2022</option>
           <option value="2021">2021</option>
         </select>
-        <button id="filterUnbound" class="dia-link" type="button" aria-pressed="false" title="仅看影视/纪录片等不绑定个人IP的试水参考音">非绑定试水池</button>
-        <button id="filterCC" class="dia-link" type="button" aria-pressed="false">CC合规集</button>
+        <button id="filterUnbound" class="chip-toggle" type="button" aria-pressed="false">非绑定试水池</button>
+        <button id="filterCC" class="chip-toggle" type="button" aria-pressed="false">CC合规集</button>
         <button id="btnClearFilters" class="dia-bracket" type="button" style="display:none;">[ 清空筛选 ]</button>
-        <button id="btnExportStars" class="dia-bracket" type="button">[ 导出星标 JSON ]</button>
-        <div class="vol-wrap">
-          <span>音量</span>
-          <input id="volSlider" class="vol-slider" type="range" min="0" max="1" step="0.02" value="0.75" aria-label="音量" />
+      </div>
+      <div class="subbar-acoustic" aria-label="声学特征 TypedArray 毫秒级筛选">
+        <div class="ac-presets">
+          <button class="ac-preset active" type="button" data-f0-preset="all">全频</button>
+          <button class="ac-preset" type="button" data-f0-preset="male">男声</button>
+          <button class="ac-preset" type="button" data-f0-preset="female">女声</button>
         </div>
+        <label class="ac-ctrl">F0 <span id="valF0">70–340Hz</span>
+          <input id="sliderF0Min" type="range" min="70" max="300" step="5" value="70" />
+          <input id="sliderF0Max" type="range" min="110" max="340" step="5" value="340" />
+        </label>
+        <label class="ac-ctrl">表现力 ≥<span id="valDyn">0</span>
+          <input id="sliderDynMin" type="range" min="0" max="90" step="5" value="0" />
+        </label>
+        <label class="ac-ctrl">复刻分 ≥<span id="valCr">0</span>
+          <input id="sliderCrMin" type="range" min="0" max="95" step="5" value="0" />
+        </label>
+        <label class="ac-ctrl">纯净度 ≥<span id="valMos">3.0</span>
+          <input id="sliderMosMin" type="range" min="3.0" max="4.4" step="0.1" value="3.0" />
+        </label>
+        <span class="filter-latency" id="statFilterMs" title="TypedArray 10,000 条内存筛选耗时">0.10ms</span>
       </div>
     </div>
   </div>
 
   <!-- Flex 1 Main Workspace -->
   <div class="app-main" id="appMain">
-    <!-- 默认 Tactile Audio Specimen 划卡视图 -->
+    <!-- Braun / TE Industrial Audio Specimen Swipe Deck -->
     <section class="deck-stage" id="deckStage" aria-label="划卡筛选模式">
       <div class="deck-stack" id="deckStack"></div>
-      <div class="deck-controls" aria-label="划卡快捷操作">
-        <button id="btnDeckUndo" class="t-circle sm c-undo" type="button" title="撤回上一条 (Z)" aria-label="撤回">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      <div class="deck-controls" aria-label="划卡物理键位">
+        <button id="btnDeckUndo" class="ind-key sm k-undo" type="button" title="撤回上一条 (Z)" aria-label="撤回">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          <span class="ind-label">撤回</span>
+          <kbd>Z</kbd>
           <span class="undo-badge" id="statUndoCount"></span>
         </button>
-        <button id="btnDeckPass" class="t-circle lg c-pass" type="button" title="左滑跳过 / 不喜欢 (←)" aria-label="跳过">
-          <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        <button id="btnDeckPass" class="ind-key lg k-pass" type="button" title="左滑跳过 (←)" aria-label="跳过">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          <span class="ind-label">跳过</span>
+          <kbd>←</kbd>
         </button>
-        <button id="btnDeckLike" class="t-circle lg c-like" type="button" title="右滑喜欢 / 贴小星星 (→)" aria-label="喜欢贴星">
-          <svg width="25" height="25" viewBox="0 0 24 24" fill="currentColor"><polygon points="12,2 15.1,8.3 22,9.3 17,14.1 18.2,21 12,17.7 5.8,21 7,14.1 2,9.3 8.9,8.3"/></svg>
+        <button id="btnDeckLike" class="ind-key lg k-like" type="button" title="右滑贴星 (→)" aria-label="喜欢贴星">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="12,2 15.1,8.3 22,9.3 17,14.1 18.2,21 12,17.7 5.8,21 7,14.1 2,9.3 8.9,8.3"/></svg>
+          <span class="ind-label">贴星</span>
+          <kbd>→</kbd>
         </button>
-        <button id="btnDeckSimilar" class="t-circle sm c-sim" type="button" title="展开相似 16 条 (↑)" aria-label="相似16条">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        <button id="btnDeckSimilar" class="ind-key sm k-sim" type="button" title="展开相似 16 条 (↑)" aria-label="相似16条">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          <span class="ind-label">相似16</span>
+          <kbd>↑</kbd>
         </button>
       </div>
-      <div class="deck-hint">右滑 → 贴星 · 左滑 ← 跳过 · 上滑 ↑ 相似16条 · Z 撤回 · Space 播放 · ⌘K 命令</div>
     </section>
 
-    <!-- DIA 10,000 条扁平长条虚拟网格视图 -->
+    <!-- 10,000 条扁平长条虚拟网格视图 -->
     <main class="viewport" id="viewport" tabindex="0" style="display:none;">
       <div class="grid-canvas" id="gridCanvas"></div>
       <div class="empty-state" id="emptyState" style="display:none;">0 MATCHES</div>
     </main>
 
-    <!-- 星团漫游浮层（含 SVG 连线） -->
+    <!-- 60fps Canvas 2D 声线星图（F0 × 表现力 + O(1) Top-16 连线） -->
+    <section class="atlas-stage" id="atlasStage" style="display:none;" aria-label="声线星图视图">
+      <canvas id="atlasCanvas"></canvas>
+      <div class="atlas-meta" id="atlasMeta"></div>
+      <div class="atlas-tip" id="atlasTip"></div>
+    </section>
+
+    <!-- 星团漫游浮层 -->
     <div class="cluster-overlay" id="clusterOverlay" aria-hidden="true"></div>
 
     <!-- 解耦信息头 + 独立可拖拽波形轨道详情抽屉 -->
@@ -147,12 +203,25 @@
       <div class="drawer-list" id="drawerList"></div>
     </aside>
 
-    <!-- 浮层 A/B 对比听音篮（贴星 >= 2 时出现，按 1-4 秒切对比） -->
-    <div class="ab-dock">
+    <!-- 独立悬浮 Mini Transport Bar（彻底从顶栏剥离，绝不截断/撑爆顶栏） -->
+    <div class="mini-transport" id="miniTransport" aria-live="polite">
+      <span class="mt-dot"></span>
+      <span class="mt-title" id="statPlayingTitle"></span>
+      <span class="mt-time" id="mtTime">00.0s</span>
+      <button id="btnStop" class="mt-stop" type="button" title="停止播放 (Space)">■ 停止</button>
+    </div>
+
+    <!-- 桌面端右下角 / 移动端 Bottom Sheet A/B 对比听音篮 -->
+    <div class="ab-dock" id="abDock">
       <div class="ab-panel" id="abPanel">
         <div class="ab-panel-head">
-          <span>A/B 对比篮（按 1-4 秒切试听）</span>
-          <button id="abBatchExport" class="d-btn" type="button">[ 批量导出 JSON ]</button>
+          <span>A/B 对比篮（按 1-4 秒切）</span>
+          <div class="ab-head-actions">
+            <button id="abCycleBtn" class="d-btn" type="button" aria-pressed="false">[ 循环盲测: 关 ]</button>
+            <button id="abZipExport" class="d-btn" type="button" title="打包音频+CosyVoice/F5/Fish清单">[ ZIP包 ]</button>
+            <button id="abBatchExport" class="d-btn" type="button">[ JSON ]</button>
+            <button id="abCloseBtn" class="d-btn" type="button">[ ✕ ]</button>
+          </div>
         </div>
         <div class="ab-list" id="abList"></div>
       </div>
@@ -160,10 +229,10 @@
     </div>
   </div>
 
-  <!-- ⌘K / / 全局命令与搜索面板 -->
+  <!-- ⌘K / / 磨砂玻璃命令与搜索面板 -->
   <div class="cmd-modal" id="cmdModal" role="dialog" aria-modal="true" aria-label="命令面板">
     <div class="cmd-box">
-      <input id="cmdInput" class="cmd-input" type="text" placeholder="输入音频关键词回车搜索，或输入命令（题材 / 声线 / 连播 / 主题）..." autocomplete="off" />
+      <input id="cmdInput" class="cmd-input" type="text" placeholder="输入关键词搜索音频，或用 ↑/↓ 选择命令..." autocomplete="off" />
       <div class="cmd-results" id="cmdResults"></div>
     </div>
   </div>

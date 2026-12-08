@@ -2,15 +2,63 @@ import { audioEngine } from '../audio/audioEngine.js';
 import { foley } from '../audio/foley.js';
 import { PLAY_SVG, STOP_SVG, copyTextSafe, showToast, prefersReducedMotion } from '../utils/dom.js';
 
-const GRADIENTS = [
-  'linear-gradient(160deg, #1E2430 0%, #111318 65%, #090A0D 100%)',
-  'linear-gradient(160deg, #2B1F2A 0%, #161218 65%, #0A090C 100%)',
-  'linear-gradient(160deg, #1C2A27 0%, #111816 65%, #090C0B 100%)',
-  'linear-gradient(160deg, #2A251D 0%, #171511 65%, #0B0A08 100%)'
-];
-
 const DIM_SHORT = { topic: '按题材', voice: '按声线', source: '按博主' };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+function fmtSec(ms, ratio) {
+  const sec = ((ms / 1000) * clamp(ratio, 0, 1)).toFixed(1);
+  return `${sec.padStart(4, '0')}s`;
+}
+
+function drawWaveCanvas(canvas, item, progress = 0) {
+  if (!canvas || !item) return;
+  const rect = canvas.getBoundingClientRect();
+  const cssW = Math.max(120, rect.width || 360);
+  const cssH = Math.max(40, rect.height || 64);
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.round(cssW * dpr);
+  const h = Math.round(cssH * dpr);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.clearRect(0, 0, w, h);
+
+  const count = 64;
+  const step = w / count;
+  const barW = Math.max(1.5 * dpr, step * 0.56);
+  const midY = h / 2;
+  const playedIdx = progress > 0 ? Math.floor(progress * count) : -1;
+
+  // Center baseline hair-rule
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+  ctx.fillRect(0, midY - 0.5 * dpr, w, 1 * dpr);
+
+  const baseBars = item.bars || [40, 60, 80, 50, 70, 90, 65, 45, 75, 55, 85, 50];
+  for (let i = 0; i < count; i++) {
+    const pos = (i / count) * baseBars.length;
+    const idx0 = Math.floor(pos) % baseBars.length;
+    const idx1 = (idx0 + 1) % baseBars.length;
+    const frac = pos - Math.floor(pos);
+    const interp = baseBars[idx0] * (1 - frac) + baseBars[idx1] * frac;
+    const ripple = 0.82 + 0.18 * Math.sin(i * 1.37 + item.id * 0.43);
+    const edgeTaper = 0.65 + 0.35 * Math.sin((i / (count - 1)) * Math.PI);
+    const amp = clamp((interp / 100) * ripple * edgeTaper, 0.12, 0.96);
+    const barH = Math.max(4 * dpr, amp * h * 0.84);
+
+    ctx.fillStyle = i <= playedIdx ? '#FFFFFF' : 'rgba(255, 255, 255, 0.24)';
+    ctx.fillRect(i * step + (step - barW) * 0.5, midY - barH * 0.5, barW, barH);
+  }
+
+  // Signal Orange Playhead Needle
+  if (progress > 0) {
+    const px = clamp(w * progress, 0, w - 1.5 * dpr);
+    ctx.fillStyle = '#FF4D00';
+    ctx.fillRect(px, 0, 1.5 * dpr, h);
+  }
+}
 
 export function createSwipeDeck(store, callbacks) {
   const { state } = store;
@@ -68,15 +116,15 @@ export function createSwipeDeck(store, callbacks) {
   function updateDockFeedback(likeRatio, passRatio, simRatio = 0) {
     if (btnLike) {
       btnLike.classList.toggle('is-lit', likeRatio > 0.08);
-      btnLike.style.transform = likeRatio > 0.02 ? `scale(${(1 + 0.14 * likeRatio).toFixed(3)})` : '';
+      btnLike.style.transform = likeRatio > 0.02 ? `scale(${(1 + 0.1 * likeRatio).toFixed(3)})` : '';
     }
     if (btnPass) {
       btnPass.classList.toggle('is-lit', passRatio > 0.08);
-      btnPass.style.transform = passRatio > 0.02 ? `scale(${(1 + 0.14 * passRatio).toFixed(3)})` : '';
+      btnPass.style.transform = passRatio > 0.02 ? `scale(${(1 + 0.1 * passRatio).toFixed(3)})` : '';
     }
     if (btnSim) {
       btnSim.classList.toggle('is-lit', simRatio > 0.08);
-      btnSim.style.transform = simRatio > 0.02 ? `scale(${(1 + 0.14 * simRatio).toFixed(3)})` : '';
+      btnSim.style.transform = simRatio > 0.02 ? `scale(${(1 + 0.1 * simRatio).toFixed(3)})` : '';
     }
   }
 
@@ -120,14 +168,17 @@ export function createSwipeDeck(store, callbacks) {
     const card = document.createElement('div');
     card.className = `swipe-card depth-${depth}`;
     card.dataset.id = String(item.id);
-    card.style.background = GRADIENTS[item.id % GRADIENTS.length];
     const isPlaying = state.playingId === item.id;
     const isStarred = state.starSync.myStarred.has(item.id);
     const sc = state.starSync.starCounts[item.id] || 0;
-    const awaiting = depth === 0 && !state.audioUnlocked;
-    const bars20 = item.bars.concat(item.bars.slice(0, 8));
+    const awaiting = depth === 0 && !state.audioUnlocked && !isPlaying;
+    const qcDot = item.dnsmos >= 4.0 ? '<span class="sc-qc-dot" title="高音质 QC (DNSMOS >= 4.0)"></span>' : '';
 
     card.innerHTML = `
+      <div class="sc-spec-band">
+        <span>SPECIMEN #${item.code} / ${state.filteredCount.toLocaleString()} · 24kHz</span>
+        <span>${qcDot}DNSMOS ${item.dnsmos}</span>
+      </div>
       <div class="sc-progress-track"><div class="sc-progress-fill"></div></div>
       <div class="swipe-stamp stamp-like">[ ★ STARRED ]</div>
       <div class="swipe-stamp stamp-pass">[ ✕ PASS ]</div>
@@ -135,26 +186,29 @@ export function createSwipeDeck(store, callbacks) {
       <div class="sc-visual">
         <button class="sc-center-play ${awaiting ? 'is-awaiting' : ''}" type="button" data-deck-action="play" aria-label="播放">${isPlaying ? STOP_SVG : PLAY_SVG}</button>
         <div class="sc-unlock-tip ${awaiting ? '' : 'hidden'}">点击卡片或按 Space 开启试听流</div>
-        <div class="sc-wave-wrap">
-          <div class="sc-wave ${isPlaying ? 'playing' : ''}" title="按住左右拖动或点击精调播放位置">${bars20.map((h) => `<i style="height:${Math.max(16, Math.round(h * 0.85))}%"></i>`).join('')}</div>
-          <div class="sc-playhead"></div>
+        <div class="sc-wave-wrap" title="按住左右拖动或点击精调播放位置">
+          <canvas class="sc-wave-canvas"></canvas>
+          <div class="sc-wave-ticks">
+            <span class="sc-tick-cur">00.0s</span>
+            <span>${item.duration_str}</span>
+          </div>
           <div class="sc-scrub-tip">00.0s / ${item.duration_str}</div>
         </div>
       </div>
       <div class="sc-bio">
         <div class="sc-head-line">
           <div class="sc-title">${item.title}</div>
-          <div class="sc-dur-age">${item.duration_str}</div>
+          <span class="sc-suffix-tag">${item.suffix || '原声'}</span>
         </div>
         <div class="sc-pills">
           <button class="sc-pill-btn" type="button" data-deck-filter="creator" data-val="${item.sourceEntity}" title="只看此来源">${item.sourceEntity}</button>
           <button class="sc-pill-btn" type="button" data-deck-filter="emotion" data-val="${item.emotion}" title="只看此情绪">${item.emotion}</button>
           <span class="sc-pill">${item.voiceName}</span>
-          <span class="sc-pill">DNSMOS ${item.dnsmos}</span>
+          <span class="sc-pill">${item.platform} ${item.year}</span>
         </div>
         <div class="sc-prompt">${item.prompt_text}</div>
         <div class="sc-sub-actions">
-          <span>#${item.code} · ${item.platform} ${item.year}${isStarred ? ` · ★${sc}` : ''} · ${state.deckCursor + depth + 1}/${state.filteredCount}</span>
+          <span>${item.sourceCategory}${isStarred ? ` · ★${sc}` : ''} · ${state.deckCursor + depth + 1}/${state.filteredCount}</span>
           <div class="sc-sub-links">
             <button type="button" data-deck-action="copy">复制台词</button>
             <button type="button" data-deck-action="cluster">${dimText}相似16条</button>
@@ -162,6 +216,9 @@ export function createSwipeDeck(store, callbacks) {
         </div>
       </div>
     `;
+
+    const canvas = card.querySelector('.sc-wave-canvas');
+    requestAnimationFrame(() => drawWaveCanvas(canvas, item, isPlaying ? lastProgress : 0));
     return card;
   }
 
@@ -181,7 +238,11 @@ export function createSwipeDeck(store, callbacks) {
       next1.style.transform = '';
       next1.style.opacity = '';
       const promotedItem = state.dataset.items[Number(next1.dataset.id)];
-      if (promotedItem) attachGestures(next1, promotedItem);
+      if (promotedItem) {
+        attachGestures(next1, promotedItem);
+        const cv = next1.querySelector('.sc-wave-canvas');
+        requestAnimationFrame(() => drawWaveCanvas(cv, promotedItem, 0));
+      }
     }
     if (next2) {
       next2.classList.remove('depth-2');
@@ -209,7 +270,7 @@ export function createSwipeDeck(store, callbacks) {
     }
   }
 
-  // Zero-Lock Interruptible Swipe Commit!
+  // Zero-Lock Interruptible Swipe Commit
   function commitSwipe(direction, physics = null) {
     if (state.viewMode !== 'swipe') return;
     const item = getDeckItem(0);
@@ -297,14 +358,13 @@ export function createSwipeDeck(store, callbacks) {
 
     state.deckCursor = last.cursor;
 
-    // Symmetric in-place demotion: remove depth-2, depth-1 -> depth-2, depth-0 -> depth-1, append restored depth-0
     const old2 = deckStack.querySelector('.swipe-card.depth-2');
     const old1 = deckStack.querySelector('.swipe-card.depth-1');
     const old0 = deckStack.querySelector('.swipe-card.depth-0');
     if (old2) old2.remove();
     if (old1) { old1.classList.remove('depth-1'); old1.classList.add('depth-2'); }
     if (old0) {
-      if (!old0.dataset.id) old0.remove(); // remove empty placeholder if any
+      if (!old0.dataset.id) old0.remove();
       else { old0.classList.remove('depth-0'); old0.classList.add('depth-1'); }
     }
 
@@ -352,31 +412,28 @@ export function createSwipeDeck(store, callbacks) {
     let startX = 0, startY = 0, startT = 0, dx = 0, dy = 0, grabSign = 1;
     let dragging = false, moved = false, scrubbing = false, scrubRatio = 0;
     let crossedDetent = null;
-    const likeStamp = card.querySelector('.stamp-like');
-    const passStamp = card.querySelector('.stamp-pass');
-    const simStamp  = card.querySelector('.stamp-sim');
-    const waveWrap  = card.querySelector('.sc-wave-wrap');
-    const waveEl    = card.querySelector('.sc-wave');
-    const playhead  = card.querySelector('.sc-playhead');
-    const scrubTip  = card.querySelector('.sc-scrub-tip');
-    const fillEl    = card.querySelector('.sc-progress-fill');
+    const likeStamp  = card.querySelector('.stamp-like');
+    const passStamp  = card.querySelector('.stamp-pass');
+    const simStamp   = card.querySelector('.stamp-sim');
+    const waveWrap   = card.querySelector('.sc-wave-wrap');
+    const waveCanvas = card.querySelector('.sc-wave-canvas');
+    const tickCur    = card.querySelector('.sc-tick-cur');
+    const scrubTip   = card.querySelector('.sc-scrub-tip');
+    const fillEl     = card.querySelector('.sc-progress-fill');
 
     const previewScrubUI = (clientX) => {
-      if (!waveEl) return;
-      const r = waveEl.getBoundingClientRect();
+      if (!waveCanvas) return;
+      const r = waveCanvas.getBoundingClientRect();
       scrubRatio = clamp((clientX - r.left) / Math.max(1, r.width), 0, 0.98);
       const pct = `${(scrubRatio * 100).toFixed(1)}%`;
       if (fillEl) { fillEl.style.transition = 'none'; fillEl.style.width = pct; }
-      if (playhead) playhead.style.left = pct;
+      const timeText = fmtSec(item.duration_ms, scrubRatio);
+      if (tickCur) tickCur.textContent = timeText;
       if (scrubTip) {
-        const curSec = ((item.duration_ms / 1000) * scrubRatio).toFixed(1);
-        scrubTip.textContent = `${curSec.padStart(4, '0')}s / ${item.duration_str}`;
+        scrubTip.textContent = `${timeText} / ${item.duration_str}`;
         scrubTip.style.left = pct;
       }
-      const bars = waveEl.children;
-      const passedCount = Math.floor(scrubRatio * bars.length);
-      waveEl.classList.add('playing');
-      for (let i = 0; i < bars.length; i++) bars[i].classList.toggle('passed', i <= passedCount);
+      drawWaveCanvas(waveCanvas, item, scrubRatio);
     };
 
     card.addEventListener('pointerdown', (e) => {
@@ -384,7 +441,7 @@ export function createSwipeDeck(store, callbacks) {
       if (e.target.closest('.sc-prompt') || e.target.closest('[data-deck-filter]')) return;
       audioEngine.ensureContext();
 
-      if (e.target.closest('.sc-wave')) {
+      if (e.target.closest('.sc-wave-wrap')) {
         e.stopPropagation();
         scrubbing = true;
         waveWrap?.classList.add('is-scrubbing');
@@ -425,7 +482,6 @@ export function createSwipeDeck(store, callbacks) {
       simStamp.style.opacity  = String(simRatio);
       updateDockFeedback(likeRatio, passRatio, simRatio);
 
-      // Threshold Detent: haptic + foley click + stamp pop + stage radial aura
       const nextDetent = likeRatio >= 1 ? 'like' : passRatio >= 1 ? 'pass' : simRatio >= 1 ? 'sim' : null;
       if (nextDetent !== crossedDetent) {
         crossedDetent = nextDetent;
@@ -446,8 +502,8 @@ export function createSwipeDeck(store, callbacks) {
       if (nextCard) {
         const p = Math.min(1, Math.hypot(dx, Math.min(0, dy)) / threshX);
         nextCard.style.transition = 'none';
-        nextCard.style.transform = `translate3d(0, ${(12 * (1 - p)).toFixed(1)}px, 0) scale(${(0.955 + 0.045 * p).toFixed(4)})`;
-        nextCard.style.opacity = (0.72 + 0.28 * p).toFixed(3);
+        nextCard.style.transform = `translate3d(0, ${(14 * (1 - p)).toFixed(1)}px, 0) scale(${(0.96 + 0.04 * p).toFixed(4)})`;
+        nextCard.style.opacity = (0.78 + 0.22 * p).toFixed(3);
       }
     });
 
@@ -544,7 +600,6 @@ export function createSwipeDeck(store, callbacks) {
       deckStack.appendChild(card);
     }
 
-    // One-time subtle onboarding nudge on first visit
     try {
       if (!localStorage.getItem('dia_tts_onboarded') && !prefersReducedMotion()) {
         localStorage.setItem('dia_tts_onboarded', '1');
@@ -560,15 +615,22 @@ export function createSwipeDeck(store, callbacks) {
     if (state.viewMode !== 'swipe') return;
     const topCard = deckStack.querySelector('.swipe-card.depth-0');
     if (!topCard) return;
-    const active = playingId === Number(topCard.dataset.id);
+    const topId = Number(topCard.dataset.id);
+    const topItem = state.dataset.items[topId];
+    const active = playingId === topId;
+
     const btn = topCard.querySelector('.sc-center-play');
     if (btn) {
       btn.innerHTML = active ? STOP_SVG : PLAY_SVG;
-      // Drive outer halo pulse from live FFT level (instead of distorting static waveform bars!)
       btn.style.setProperty('--halo', active ? `${Math.round(level * 14)}px` : '0px');
+      if (active) btn.classList.remove('is-awaiting');
     }
+    if (active) {
+      const tip = topCard.querySelector('.sc-unlock-tip');
+      if (tip) tip.classList.add('hidden');
+    }
+
     const fill = topCard.querySelector('.sc-progress-fill');
-    const playhead = topCard.querySelector('.sc-playhead');
     const pct = active ? `${(progress * 100).toFixed(1)}%` : '0%';
     if (fill) {
       if (!active || progress < lastProgress) fill.style.transition = 'none';
@@ -576,16 +638,15 @@ export function createSwipeDeck(store, callbacks) {
       fill.style.width = pct;
       lastProgress = active ? progress : 0;
     }
-    if (playhead) playhead.style.left = pct;
 
-    const wave = topCard.querySelector('.sc-wave');
-    if (wave) {
-      wave.classList.toggle('playing', active);
-      const bars = wave.children;
-      const passedCount = active ? Math.floor(progress * bars.length) : -1;
-      for (let i = 0; i < bars.length; i++) {
-        bars[i].classList.toggle('passed', active && i <= passedCount);
-      }
+    const tickCur = topCard.querySelector('.sc-tick-cur');
+    if (tickCur && topItem) {
+      tickCur.textContent = active ? fmtSec(topItem.duration_ms, progress) : '00.0s';
+    }
+
+    const waveCanvas = topCard.querySelector('.sc-wave-canvas');
+    if (waveCanvas && topItem) {
+      drawWaveCanvas(waveCanvas, topItem, active ? progress : 0);
     }
   }
 

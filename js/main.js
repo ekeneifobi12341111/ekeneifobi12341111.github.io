@@ -10,6 +10,8 @@ import { createClusterOverlay } from './views/clusterOverlay.js';
 import { createDetailDrawer } from './views/detailDrawer.js';
 import { createAbTray } from './views/abTray.js';
 import { createCommandPalette } from './views/commandPalette.js';
+import { createVoiceAtlas } from './views/voiceAtlas.js';
+import { buildTtsManifests, buildTtsZipPack } from './audio/ttsExporter.js';
 import { showToast, triggerBlobDownload } from './utils/dom.js';
 
 async function bootstrap() {
@@ -28,6 +30,8 @@ async function bootstrap() {
   const activeChipsEl = document.getElementById('activeChips');
   const viewSwipeBtn = document.getElementById('viewSwipe');
   const viewGridBtn = document.getElementById('viewGrid');
+  const viewAtlasBtn = document.getElementById('viewAtlas');
+  const atlasStage = document.getElementById('atlasStage');
   const btnToggleFilter = document.getElementById('btnToggleFilter');
   const searchInput = document.getElementById('searchInput');
   const searchClear = document.getElementById('searchClear');
@@ -35,9 +39,27 @@ async function bootstrap() {
   const hoverPlayBtn = document.getElementById('toggleHoverPlay');
   const radioBtn = document.getElementById('toggleRadio');
   const foleyBtn = document.getElementById('toggleFoley');
+  const btnPrefs = document.getElementById('btnPrefs');
+  const prefsPopover = document.getElementById('prefsPopover');
 
-  let cluster, drawer, deck, abTray, cmdPalette;
+  let cluster, drawer, deck, abTray, cmdPalette, atlas;
   let searchTimer = null;
+
+  function setPrefsOpen(open) {
+    prefsPopover?.classList.toggle('open', open);
+    btnPrefs?.classList.toggle('active', open);
+    btnPrefs?.setAttribute('aria-expanded', String(open));
+  }
+
+  btnPrefs?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setPrefsOpen(!prefsPopover?.classList.contains('open'));
+  });
+  document.addEventListener('click', (e) => {
+    if (prefsPopover?.classList.contains('open') && !e.target.closest('.prefs-wrap')) {
+      setPrefsOpen(false);
+    }
+  });
 
   const grid = createVirtualGrid(store, {
     onOpenCluster: (id, rect) => cluster.open(id, rect),
@@ -54,11 +76,14 @@ async function bootstrap() {
     }
   });
 
+  abTray = createAbTray(store);
+  atlas = createVoiceAtlas(store, { onLockDetail: (id) => lockDetail(id) });
+
   drawer = createDetailDrawer(store, {
     onLockDetail: (id) => lockDetail(id),
+    onDrawerToggle: (isOpen) => abTray.setDrawerOpen(isOpen),
     onSwipeFrom: (id) => {
       drawer.close();
-      // Locate id in current filteredIds (or reset filters if absent)
       let idx = -1;
       for (let i = 0; i < state.filteredCount; i++) {
         if (state.filteredIds[i] === id) { idx = i; break; }
@@ -90,13 +115,16 @@ async function bootstrap() {
     }
   });
 
-  abTray = createAbTray(store);
-
   cmdPalette = createCommandPalette({
+    onBeforeOpen: () => {
+      cluster.dismiss(true);
+      setPrefsOpen(false);
+    },
     setViewMode: (m) => setViewMode(m),
     setDimension: (d) => setDimension(d),
     toggleRadio: () => radioBtn.click(),
     toggleTheme: () => document.getElementById('btnTheme').click(),
+    exportTtsZip: () => document.getElementById('btnExportTtsZip')?.click(),
     resetAll: () => resetAllFilters(),
     applySearch: (q) => {
       searchInput.value = q;
@@ -118,10 +146,17 @@ async function bootstrap() {
     state.viewMode = mode;
     document.body.dataset.view = mode;
     const isSwipe = mode === 'swipe';
+    const isGrid  = mode === 'grid';
+    const isAtlas = mode === 'atlas';
     viewSwipeBtn.classList.toggle('active', isSwipe);
-    viewGridBtn.classList.toggle('active', !isSwipe);
+    viewGridBtn.classList.toggle('active', isGrid);
+    viewAtlasBtn?.classList.toggle('active', isAtlas);
+    viewSwipeBtn.setAttribute('aria-selected', String(isSwipe));
+    viewGridBtn.setAttribute('aria-selected', String(isGrid));
+    viewAtlasBtn?.setAttribute('aria-selected', String(isAtlas));
     deckStage.classList.toggle('hidden', !isSwipe);
-    viewport.style.display = isSwipe ? 'none' : 'block';
+    viewport.style.display = isGrid ? 'block' : 'none';
+    if (atlasStage) atlasStage.style.display = isAtlas ? 'block' : 'none';
 
     if (isSwipe) {
       grid.cancelHoverPlay();
@@ -130,14 +165,18 @@ async function bootstrap() {
       cluster.dismiss(true);
       deck.render();
       if (state.audioUnlocked) deck.playTopCard();
-    } else {
+    } else if (isGrid) {
       deck.cancelPendingSwipe();
       grid.computeMetrics();
       grid.render(true);
-      // Cross-view continuity: auto-scroll & pulse-highlight the current swipe card in Grid!
       if (prevDeckItem) {
         requestAnimationFrame(() => grid.scrollToAndHighlight(prevDeckItem.id));
       }
+    } else {
+      deck.cancelPendingSwipe();
+      grid.cancelHoverPlay();
+      cluster.dismiss(true);
+      requestAnimationFrame(() => atlas.render());
     }
   }
 
@@ -149,6 +188,7 @@ async function bootstrap() {
     requestAnimationFrame(() => {
       grid.computeMetrics();
       if (state.viewMode === 'grid') grid.render(false);
+    if (state.viewMode === 'atlas') atlas.resize();
     });
     if (open && focusSearch) setTimeout(() => searchInput.focus(), 20);
   }
@@ -162,9 +202,13 @@ async function bootstrap() {
     if (state.year) chips.push({ label: `年份: ${state.year}`, clear: () => { state.year = ''; const el = document.getElementById('filterYear'); el.value = ''; el.classList.remove('has-val'); } });
     if (state.unboundOnly) chips.push({ label: '非绑定试水池', clear: () => { state.unboundOnly = false; document.getElementById('filterUnbound').classList.remove('active'); } });
     if (state.ccOnly) chips.push({ label: 'CC合规集', clear: () => { state.ccOnly = false; document.getElementById('filterCC').classList.remove('active'); } });
+    if (state.f0Min > 70 || state.f0Max < 340) chips.push({ label: `F0: ${state.f0Min}-${state.f0Max}Hz`, clear: () => { state.f0Min = 70; state.f0Max = 340; syncAcousticUI(); } });
+    if (state.dynMin > 0) chips.push({ label: `表现力≥${state.dynMin}`, clear: () => { state.dynMin = 0; syncAcousticUI(); } });
+    if (state.crMin > 0) chips.push({ label: `复刻分≥${state.crMin}`, clear: () => { state.crMin = 0; syncAcousticUI(); } });
+    if (state.mosMin > 3.0) chips.push({ label: `MOS≥${state.mosMin.toFixed(1)}`, clear: () => { state.mosMin = 3.0; syncAcousticUI(); } });
 
     const count = chips.length;
-    btnToggleFilter.textContent = count > 0 ? `[ 筛选 · ${count} ]` : '[ 筛选 ]';
+    btnToggleFilter.textContent = count > 0 ? `筛选 · ${count}` : '筛选';
     btnToggleFilter.classList.toggle('active', state.subbarOpen || count > 0);
     const clearBtn = document.getElementById('btnClearFilters');
     if (clearBtn) clearBtn.style.display = count > 0 || state.starredOnly ? 'inline-block' : 'none';
@@ -203,17 +247,20 @@ async function bootstrap() {
     if (preservePosition) state.deckCursor = Math.min(prevCursor, Math.max(0, state.filteredCount - 1));
     renderActiveChips();
     deck.syncUndoBadge();
+    const latEl = document.getElementById('statFilterMs');
+    if (latEl) latEl.textContent = `${state.lastFilterMs.toFixed(2)}ms`;
     if (state.viewMode === 'swipe') {
       deck.render();
       if (!preservePosition && state.audioUnlocked) deck.playTopCard();
-    } else {
+    } else if (state.viewMode === 'grid') {
       viewport.scrollTop = preservePosition ? prevScroll : 0;
       grid.computeMetrics();
       grid.render(true);
+    } else {
+      atlas.render();
     }
   }
 
-  // Populate dropdowns
   const creatorSel = document.getElementById('filterCreator');
   SOURCE_ENTITIES.forEach((se) => {
     const opt = document.createElement('option');
@@ -227,9 +274,9 @@ async function bootstrap() {
     emoSel.appendChild(opt);
   });
 
-  // View & Dimension controls
   viewSwipeBtn.addEventListener('click', () => setViewMode('swipe'));
   viewGridBtn.addEventListener('click', () => setViewMode('grid'));
+  viewAtlasBtn?.addEventListener('click', () => setViewMode('atlas'));
 
   const dimBtns = {
     topic: document.getElementById('dimTopic'),
@@ -242,7 +289,8 @@ async function bootstrap() {
     if (mobileDimSelect) mobileDimSelect.value = dim;
     cluster.dismiss(true);
     if (state.viewMode === 'swipe') deck.render();
-    else grid.render(true);
+    else if (state.viewMode === 'grid') grid.render(true);
+    else atlas.scheduleDraw();
     if (state.mode === 'LOCKED_DETAIL' && state.lockedAnchorId !== null) drawer.renderContent(state.lockedAnchorId);
   }
   Object.entries(dimBtns).forEach(([k, b]) => b.addEventListener('click', () => setDimension(k)));
@@ -255,7 +303,6 @@ async function bootstrap() {
     if (state.viewMode === 'grid') { grid.computeMetrics(); grid.render(false); }
   });
 
-  // Filters & toggles
   const wireSelect = (id, key) => {
     const el = document.getElementById(id);
     el.addEventListener('change', () => { state[key] = el.value; el.classList.toggle('has-val', Boolean(el.value)); refreshFiltered(false); });
@@ -264,6 +311,50 @@ async function bootstrap() {
   wireSelect('filterCreator', 'creator');
   wireSelect('filterEmotion', 'emotion');
   wireSelect('filterYear', 'year');
+  // TypedArray Acoustic Sliders (zero debounce: < 0.3ms for 10,000 items!)
+  const sF0Min = document.getElementById('sliderF0Min');
+  const sF0Max = document.getElementById('sliderF0Max');
+  const sDyn = document.getElementById('sliderDynMin');
+  const sCr = document.getElementById('sliderCrMin');
+  const sMos = document.getElementById('sliderMosMin');
+  function syncAcousticUI() {
+    if (sF0Min) sF0Min.value = String(state.f0Min);
+    if (sF0Max) sF0Max.value = String(state.f0Max);
+    if (sDyn) sDyn.value = String(state.dynMin);
+    if (sCr) sCr.value = String(state.crMin);
+    if (sMos) sMos.value = String(state.mosMin);
+    const vF0 = document.getElementById('valF0');
+    if (vF0) vF0.textContent = `${state.f0Min}–${state.f0Max}Hz`;
+    const vDyn = document.getElementById('valDyn');
+    if (vDyn) vDyn.textContent = String(state.dynMin);
+    const vCr = document.getElementById('valCr');
+    if (vCr) vCr.textContent = String(state.crMin);
+    const vMos = document.getElementById('valMos');
+    if (vMos) vMos.textContent = state.mosMin.toFixed(1);
+    document.querySelectorAll('[data-f0-preset]').forEach((b) => {
+      const p = b.dataset.f0Preset;
+      const on = (p === 'all' && state.f0Min === 70 && state.f0Max === 340)
+        || (p === 'male' && state.f0Min === 70 && state.f0Max === 170)
+        || (p === 'female' && state.f0Min === 190 && state.f0Max === 340);
+      b.classList.toggle('active', on);
+    });
+  }
+  sF0Min?.addEventListener('input', () => { state.f0Min = Math.min(Number(sF0Min.value), state.f0Max - 10); syncAcousticUI(); refreshFiltered(false); });
+  sF0Max?.addEventListener('input', () => { state.f0Max = Math.max(Number(sF0Max.value), state.f0Min + 10); syncAcousticUI(); refreshFiltered(false); });
+  sDyn?.addEventListener('input', () => { state.dynMin = Number(sDyn.value); syncAcousticUI(); refreshFiltered(false); });
+  sCr?.addEventListener('input', () => { state.crMin = Number(sCr.value); syncAcousticUI(); refreshFiltered(false); });
+  sMos?.addEventListener('input', () => { state.mosMin = Number(sMos.value); syncAcousticUI(); refreshFiltered(false); });
+  document.querySelectorAll('[data-f0-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.f0Preset;
+      if (p === 'male') { state.f0Min = 70; state.f0Max = 170; }
+      else if (p === 'female') { state.f0Min = 190; state.f0Max = 340; }
+      else { state.f0Min = 70; state.f0Max = 340; }
+      syncAcousticUI();
+      refreshFiltered(false);
+    });
+  });
+
 
   searchInput.addEventListener('input', () => {
     state.search = searchInput.value;
@@ -288,14 +379,26 @@ async function bootstrap() {
   };
   wireToggle('filterUnbound', 'unboundOnly');
   wireToggle('filterCC', 'ccOnly');
-  wireToggle('filterStarred', 'starredOnly');
+
+  // Starred button: on mobile with >=2 stars, opens A/B Bottom Sheet; otherwise toggles star filter
+  const filterStarredBtn = document.getElementById('filterStarred');
+  filterStarredBtn.addEventListener('click', () => {
+    if (window.innerWidth <= 640 && starSync.myStarred.size >= 2) {
+      abTray.setOpen(!abTray.isOpen());
+      return;
+    }
+    state.starredOnly = !state.starredOnly;
+    filterStarredBtn.classList.toggle('active', state.starredOnly);
+    filterStarredBtn.setAttribute('aria-pressed', String(state.starredOnly));
+    refreshFiltered(false);
+  });
 
   hoverPlayBtn.addEventListener('click', () => {
     state.hoverPlayEnabled = !state.hoverPlayEnabled;
     if (!state.hoverPlayEnabled) { grid.cancelHoverPlay(); grid.stopIfHoverPlaying(); }
     hoverPlayBtn.classList.toggle('active', state.hoverPlayEnabled);
     hoverPlayBtn.setAttribute('aria-pressed', String(state.hoverPlayEnabled));
-    hoverPlayBtn.textContent = state.hoverPlayEnabled ? '[ 悬停试听: 开 ]' : '[ 悬停试听: 关 ]';
+    hoverPlayBtn.textContent = state.hoverPlayEnabled ? '开' : '关';
     showToast(state.hoverPlayEnabled ? '已开启悬停 550ms 自动试听' : '已关闭悬停自动试听');
   });
 
@@ -303,7 +406,7 @@ async function bootstrap() {
     state.autoRadio = !state.autoRadio;
     radioBtn.classList.toggle('active', state.autoRadio);
     radioBtn.setAttribute('aria-pressed', String(state.autoRadio));
-    radioBtn.textContent = state.autoRadio ? '[ 自动连播: 开 ]' : '[ 自动连播: 关 ]';
+    radioBtn.textContent = state.autoRadio ? '开' : '关';
     showToast(state.autoRadio ? '盲听电台模式已开启：播完自动切下一张' : '已切回单卡呼吸循环');
   });
 
@@ -312,7 +415,7 @@ async function bootstrap() {
     foley.setEnabled(state.foleyEnabled);
     foleyBtn.classList.toggle('active', state.foleyEnabled);
     foleyBtn.setAttribute('aria-pressed', String(state.foleyEnabled));
-    foleyBtn.textContent = state.foleyEnabled ? '[ 音效: 开 ]' : '[ 音效: 关 ]';
+    foleyBtn.textContent = state.foleyEnabled ? '开' : '关';
   });
 
   btnToggleFilter.addEventListener('click', () => setSubbarOpen(!state.subbarOpen, false));
@@ -322,21 +425,38 @@ async function bootstrap() {
 
   document.getElementById('btnExportStars').addEventListener('click', () => {
     if (starSync.myStarred.size === 0) { showToast('当前还没有贴小星星的音频'); return; }
-    const list = Array.from(starSync.myStarred).sort((a, b) => a - b).map((id) => {
-      const it = dataset.items[id];
-      return { id: it.id, code: it.code, title: it.title, source_entity: it.sourceEntity, voice_name: it.voiceName, dnsmos: it.dnsmos, prompt_text: it.prompt_text, audio_url: it.audio_url };
-    });
-    triggerBlobDownload(new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' }), `starred_tts_${list.length}.json`);
-    showToast(`已导出 ${list.length} 条星标音频 JSON`);
+    const items = Array.from(starSync.myStarred).sort((a, b) => a - b).map((id) => dataset.items[id]);
+    const list = buildTtsManifests(items).universal;
+    triggerBlobDownload(new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' }), `tts_manifest_${list.length}.json`);
+    showToast(`已导出 ${list.length} 条 TTS 推理清单 JSON`);
+    setPrefsOpen(false);
   });
 
-  // Theme toggle
+  document.getElementById('btnExportTtsZip')?.addEventListener('click', async (e) => {
+    if (starSync.myStarred.size === 0) { showToast('请先贴星勾选心仪声线再打包导出'); return; }
+    const btn = e.currentTarget;
+    btn.textContent = '[ 打包中... ]';
+    try {
+      const items = Array.from(starSync.myStarred).sort((a, b) => a - b).map((id) => dataset.items[id]);
+      const zip = await buildTtsZipPack(items, audioEngine);
+      triggerBlobDownload(zip, `tts_voice_pack_${items.length}.zip`);
+      showToast(`已打包 ${items.length} 条音频 + CosyVoice/F5/Fish 清单`);
+      setPrefsOpen(false);
+    } finally { btn.textContent = '[ 导出 TTS 包 (.zip) ]'; }
+  });
+
+  // Theme toggle (icon stays compact ◐)
   const btnTheme = document.getElementById('btnTheme');
-  const syncThemeBtn = () => { btnTheme.textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? '[ 亮色 ]' : '[ 暗色 ]'; };
+  const syncThemeBtn = () => {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btnTheme.title = isDark ? '切换为亮色主题' : '切换为暗色主题';
+    btnTheme.classList.toggle('active', isDark);
+  };
   btnTheme.addEventListener('click', () => {
     const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
     syncThemeBtn();
+    if (state.viewMode === 'atlas') atlas.scheduleDraw();
     try { localStorage.setItem('dia_tts_theme', next); } catch (_) {}
   });
   try { const saved = localStorage.getItem('dia_tts_theme'); if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved); } catch (_) {}
@@ -349,6 +469,7 @@ async function bootstrap() {
       const el = document.getElementById(id); el.value = ''; el.classList.remove('has-val');
     });
     state.sourceType = ''; state.creator = ''; state.emotion = ''; state.year = '';
+    state.f0Min = 70; state.f0Max = 340; state.dynMin = 0; state.crMin = 0; state.mosMin = 3.0; syncAcousticUI();
     state.unboundOnly = false; state.ccOnly = false; state.starredOnly = false;
     ['filterUnbound', 'filterCC', 'filterStarred'].forEach((id) => {
       const el = document.getElementById(id);
@@ -361,7 +482,6 @@ async function bootstrap() {
   document.getElementById('btnResetAll').addEventListener('click', resetAllFilters);
   document.getElementById('btnClearFilters').addEventListener('click', resetAllFilters);
 
-  // Star sync subscriber
   const syncStarCountEl = () => { document.getElementById('statStarCount').textContent = String(starSync.myStarred.size); abTray.render(); };
   syncStarCountEl();
   starSync.subscribe(({ changedId }) => {
@@ -371,12 +491,15 @@ async function bootstrap() {
       cluster.syncId(changedId);
       drawer.syncStar(changedId);
     }
+    if (state.viewMode === 'atlas') atlas.scheduleDraw();
     if (state.starredOnly) refreshFiltered(true);
   });
 
-  // Audio subscriber
-  const statPlaying = document.getElementById('statPlaying');
+  // Audio subscriber -> Floating Mini Transport Bar + A/B Tray + Grid/Cluster/Deck/Drawer
+  const miniTransport = document.getElementById('miniTransport');
   const statPlayingTitle = document.getElementById('statPlayingTitle');
+  const mtTime = document.getElementById('mtTime');
+
   audioEngine.subscribe((tel) => {
     const prev = state.playingId;
     state.playingId = tel.playingId;
@@ -384,11 +507,13 @@ async function bootstrap() {
       if (prev !== null) { grid.syncId(prev); cluster.syncId(prev); }
       if (tel.playingId !== null) {
         grid.syncId(tel.playingId); cluster.syncId(tel.playingId);
-        statPlaying.classList.add('visible');
-        statPlayingTitle.textContent = `${dataset.items[tel.playingId].code} ${dataset.items[tel.playingId].title}`;
+        miniTransport?.classList.add('visible');
+        const it = dataset.items[tel.playingId];
+        if (statPlayingTitle) statPlayingTitle.textContent = `#${it.code} ${it.title}`;
       } else {
         state.playSource = null;
-        statPlaying.classList.remove('visible');
+        miniTransport?.classList.remove('visible');
+        if (mtTime) mtTime.textContent = '00.0s';
       }
       abTray.render();
     }
@@ -396,9 +521,16 @@ async function bootstrap() {
       const pct = `${(tel.progress * 100).toFixed(1)}%`;
       grid.updateProgress(tel.playingId, pct);
       cluster.updateProgress(tel.playingId, pct);
+      const it = dataset.items[tel.playingId];
+      if (mtTime && it) {
+        const sec = ((it.duration_ms / 1000) * tel.progress).toFixed(1).padStart(4, '0');
+        mtTime.textContent = `${sec}s`;
+      }
     }
+    abTray.syncProgress(tel.playingId, tel.progress);
     deck.syncAudio(tel);
     drawer.syncAudio(tel);
+    if (state.viewMode === 'atlas') atlas.scheduleDraw();
   });
 
   // Unlock AudioContext on first gesture & clear pulse ring
@@ -415,7 +547,7 @@ async function bootstrap() {
   window.addEventListener('pointerdown', unlock, { once: true, passive: true });
   window.addEventListener('keydown', unlock, { once: true, passive: true });
 
-  // Single unified keyboard dispatch center (⌘K, /, 1-4 A/B slots, Esc, Swipe & Grid)
+  // Single unified keyboard dispatch center
   window.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
       e.preventDefault();
@@ -425,6 +557,7 @@ async function bootstrap() {
     if (cmdPalette.isOpen() || document.activeElement === searchInput) return;
 
     if (e.key === 'Escape') {
+      if (prefsPopover?.classList.contains('open')) { setPrefsOpen(false); return; }
       if (state.mode === 'LOCKED_DETAIL') { drawer.close(); if (state.viewMode === 'grid') { grid.computeMetrics(); grid.render(false); } }
       else if (state.mode === 'CLUSTERED') cluster.dismiss(false);
       else if (state.subbarOpen) setSubbarOpen(false, false);
@@ -461,6 +594,7 @@ async function bootstrap() {
     cluster.dismiss(true);
     grid.computeMetrics();
     if (state.viewMode === 'grid') grid.render(false);
+    if (state.viewMode === 'atlas') atlas.resize();
   });
 
   document.body.dataset.view = 'swipe';
