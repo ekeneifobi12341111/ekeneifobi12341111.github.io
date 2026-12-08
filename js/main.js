@@ -12,7 +12,11 @@ import { createAbTray } from './views/abTray.js';
 import { createCommandPalette } from './views/commandPalette.js';
 import { createVoiceAtlas } from './views/voiceAtlas.js';
 import { buildTtsManifests, buildTtsZipPack } from './audio/ttsExporter.js';
-import { showToast, triggerBlobDownload } from './utils/dom.js';
+import { showToast, triggerBlobDownload, prefersReducedMotion } from './utils/dom.js';
+
+const F0_MIN_BOUND = 70;
+const F0_MAX_BOUND = 340;
+const F0_BINS = 36;
 
 async function bootstrap() {
   const dataset = await loadAudioDataset();
@@ -28,6 +32,7 @@ async function bootstrap() {
   const viewport = document.getElementById('viewport');
   const subbar = document.getElementById('subbar');
   const activeChipsEl = document.getElementById('activeChips');
+  const segThumb = document.getElementById('segThumb');
   const viewSwipeBtn = document.getElementById('viewSwipe');
   const viewGridBtn = document.getElementById('viewGrid');
   const viewAtlasBtn = document.getElementById('viewAtlas');
@@ -41,6 +46,68 @@ async function bootstrap() {
   const foleyBtn = document.getElementById('toggleFoley');
   const btnPrefs = document.getElementById('btnPrefs');
   const prefsPopover = document.getElementById('prefsPopover');
+  const f0HistCanvas = document.getElementById('f0HistCanvas');
+  const f0RangeFill = document.getElementById('f0RangeFill');
+
+  // Precompute global 10K F0 distribution bins once
+  const globalF0Hist = new Uint16Array(F0_BINS);
+  let globalF0MaxBin = 1;
+  {
+    const f0Col = dataset.columns.f0;
+    for (let i = 0; i < f0Col.length; i++) {
+      const b = Math.min(F0_BINS - 1, Math.max(0, Math.floor(((f0Col[i] - F0_MIN_BOUND) / (F0_MAX_BOUND - F0_MIN_BOUND)) * F0_BINS)));
+      const v = ++globalF0Hist[b];
+      if (v > globalF0MaxBin) globalF0MaxBin = v;
+    }
+  }
+
+  function renderF0Histogram() {
+    if (f0RangeFill) {
+      const pMin = ((state.f0Min - F0_MIN_BOUND) / (F0_MAX_BOUND - F0_MIN_BOUND)) * 100;
+      const pMax = ((state.f0Max - F0_MIN_BOUND) / (F0_MAX_BOUND - F0_MIN_BOUND)) * 100;
+      f0RangeFill.style.left = `${pMin.toFixed(2)}%`;
+      f0RangeFill.style.width = `${Math.max(1, pMax - pMin).toFixed(2)}%`;
+    }
+    if (!f0HistCanvas) return;
+    const ctx = f0HistCanvas.getContext('2d');
+    if (!ctx) return;
+    const w = f0HistCanvas.width;
+    const h = f0HistCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const activeColor = dark ? 'rgba(10, 132, 255, 0.72)' : 'rgba(0, 122, 255, 0.62)';
+    const mutedColor = dark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(29, 29, 31, 0.12)';
+    const step = w / F0_BINS;
+    const bw = Math.max(2, step * 0.64);
+    const pad = (step - bw) * 0.5;
+
+    for (let b = 0; b < F0_BINS; b++) {
+      const binHz = F0_MIN_BOUND + ((b + 0.5) / F0_BINS) * (F0_MAX_BOUND - F0_MIN_BOUND);
+      const inRange = binHz >= state.f0Min && binHz <= state.f0Max;
+      const bh = Math.max(3, (globalF0Hist[b] / globalF0MaxBin) * (h - 4));
+      ctx.fillStyle = inRange ? activeColor : mutedColor;
+      const x = b * step + pad;
+      const y = h - bh;
+      if (ctx.roundRect) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, bw, bh, 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(x, y, bw, bh);
+      }
+    }
+  }
+
+  function syncSegThumb(animate = true) {
+    if (!segThumb) return;
+    const activeBtn = state.viewMode === 'swipe' ? viewSwipeBtn : state.viewMode === 'grid' ? viewGridBtn : viewAtlasBtn;
+    if (!activeBtn) return;
+    if (!animate) segThumb.style.transition = 'none';
+    segThumb.style.width = `${activeBtn.offsetWidth}px`;
+    segThumb.style.transform = `translate3d(${activeBtn.offsetLeft - 3}px, 0, 0)`;
+    if (!animate) requestAnimationFrame(() => { segThumb.style.transition = ''; });
+  }
 
   let cluster, drawer, deck, abTray, cmdPalette, atlas;
   let searchTimer = null;
@@ -54,6 +121,7 @@ async function bootstrap() {
 
   btnPrefs?.addEventListener('click', (e) => {
     e.stopPropagation();
+    foley.detent();
     setPrefsOpen(!prefsPopover?.classList.contains('open'));
   });
   document.addEventListener('click', (e) => {
@@ -95,7 +163,7 @@ async function bootstrap() {
       }
       state.deckCursor = idx;
       setViewMode('swipe');
-      showToast(`已从 #${dataset.items[id].code} 开始划卡`);
+      showToast(`已从 ${dataset.items[id].title} 开始划卡`);
     }
   });
 
@@ -112,7 +180,7 @@ async function bootstrap() {
         sel.value = val; sel.classList.add('has-val');
       }
       refreshFiltered(false);
-      showToast(`已切入「${val}」池 · ${state.filteredCount} 条`);
+      showToast(`已切入「${val}」· ${state.filteredCount.toLocaleString()} 条`);
     }
   });
 
@@ -141,7 +209,7 @@ async function bootstrap() {
     if (state.viewMode === 'grid') { grid.computeMetrics(); grid.render(false); }
   }
 
-  function setViewMode(mode) {
+  function applyViewModeDOM(mode) {
     const prevMode = state.viewMode;
     const prevDeckItem = prevMode === 'swipe' ? deck.getDeckItem(0) : null;
     state.viewMode = mode;
@@ -155,6 +223,8 @@ async function bootstrap() {
     viewSwipeBtn.setAttribute('aria-selected', String(isSwipe));
     viewGridBtn.setAttribute('aria-selected', String(isGrid));
     viewAtlasBtn?.setAttribute('aria-selected', String(isAtlas));
+    syncSegThumb(true);
+
     deckStage.classList.toggle('hidden', !isSwipe);
     viewport.style.display = isGrid ? 'block' : 'none';
     if (atlasStage) atlasStage.style.display = isAtlas ? 'block' : 'none';
@@ -181,11 +251,18 @@ async function bootstrap() {
     }
   }
 
+  function setViewMode(mode) {
+    if (state.viewMode === mode) return;
+    foley.detent();
+    applyViewModeDOM(mode);
+  }
+
   function setSubbarOpen(open, focusSearch = false) {
     state.subbarOpen = open;
     subbar.classList.toggle('open', open);
     btnToggleFilter.setAttribute('aria-expanded', String(open));
     renderActiveChips();
+    if (open) renderF0Histogram();
     requestAnimationFrame(() => {
       grid.computeMetrics();
       if (state.viewMode === 'grid') grid.render(false);
@@ -201,12 +278,12 @@ async function bootstrap() {
     if (state.creator) chips.push({ label: `出处: ${state.creator}`, clear: () => { state.creator = ''; const el = document.getElementById('filterCreator'); el.value = ''; el.classList.remove('has-val'); } });
     if (state.emotion) chips.push({ label: `情绪: ${state.emotion}`, clear: () => { state.emotion = ''; const el = document.getElementById('filterEmotion'); el.value = ''; el.classList.remove('has-val'); } });
     if (state.year) chips.push({ label: `年份: ${state.year}`, clear: () => { state.year = ''; const el = document.getElementById('filterYear'); el.value = ''; el.classList.remove('has-val'); } });
-    if (state.unboundOnly) chips.push({ label: '非绑定试水池', clear: () => { state.unboundOnly = false; document.getElementById('filterUnbound').classList.remove('active'); } });
-    if (state.ccOnly) chips.push({ label: 'CC合规集', clear: () => { state.ccOnly = false; document.getElementById('filterCC').classList.remove('active'); } });
-    if (state.f0Min > 70 || state.f0Max < 340) chips.push({ label: `F0: ${state.f0Min}-${state.f0Max}Hz`, clear: () => { state.f0Min = 70; state.f0Max = 340; syncAcousticUI(); } });
-    if (state.dynMin > 0) chips.push({ label: `表现力≥${state.dynMin}`, clear: () => { state.dynMin = 0; syncAcousticUI(); } });
-    if (state.crMin > 0) chips.push({ label: `复刻分≥${state.crMin}`, clear: () => { state.crMin = 0; syncAcousticUI(); } });
-    if (state.mosMin > 3.0) chips.push({ label: `MOS≥${state.mosMin.toFixed(1)}`, clear: () => { state.mosMin = 3.0; syncAcousticUI(); } });
+    if (state.unboundOnly) chips.push({ label: '非绑定池', clear: () => { state.unboundOnly = false; document.getElementById('filterUnbound').classList.remove('active'); } });
+    if (state.ccOnly) chips.push({ label: 'CC 合规', clear: () => { state.ccOnly = false; document.getElementById('filterCC').classList.remove('active'); } });
+    if (state.f0Min > F0_MIN_BOUND || state.f0Max < F0_MAX_BOUND) chips.push({ label: `F0 ${state.f0Min}–${state.f0Max}Hz`, clear: () => { state.f0Min = F0_MIN_BOUND; state.f0Max = F0_MAX_BOUND; syncAcousticUI(); } });
+    if (state.dynMin > 0) chips.push({ label: `表现力 ≥${state.dynMin}`, clear: () => { state.dynMin = 0; syncAcousticUI(); } });
+    if (state.crMin > 0) chips.push({ label: `复刻 ≥${state.crMin}`, clear: () => { state.crMin = 0; syncAcousticUI(); } });
+    if (state.mosMin > 3.0) chips.push({ label: `纯净度 ≥${state.mosMin.toFixed(1)}`, clear: () => { state.mosMin = 3.0; syncAcousticUI(); } });
 
     const count = chips.length;
     btnToggleFilter.textContent = count > 0 ? `筛选 · ${count}` : '筛选';
@@ -250,8 +327,6 @@ async function bootstrap() {
     if (preservePosition) state.deckCursor = Math.min(prevCursor, Math.max(0, state.filteredCount - 1));
     renderActiveChips();
     deck.syncUndoBadge();
-    const latEl = document.getElementById('statFilterMs');
-    if (latEl) latEl.textContent = `${state.lastFilterMs.toFixed(2)}ms`;
     if (state.viewMode === 'swipe') {
       deck.render();
       if (!preservePosition && state.audioUnlocked) deck.playTopCard();
@@ -264,7 +339,6 @@ async function bootstrap() {
     }
   }
 
-  // Coalesce high-frequency slider input into a single animation frame (120fps buttery)
   function scheduleSliderRefresh() {
     if (sliderRaf) return;
     sliderRaf = requestAnimationFrame(() => {
@@ -297,7 +371,7 @@ async function bootstrap() {
   };
   function setDimension(dim) {
     state.dimension = dim;
-    Object.entries(dimBtns).forEach(([k, b]) => b.classList.toggle('active', k === dim));
+    Object.entries(dimBtns).forEach(([k, b]) => b?.classList.toggle('active', k === dim));
     if (mobileDimSelect) mobileDimSelect.value = dim;
     cluster.dismiss(true);
     if (state.viewMode === 'swipe') deck.render();
@@ -305,9 +379,10 @@ async function bootstrap() {
     else atlas.scheduleDraw(false);
     if (state.mode === 'LOCKED_DETAIL' && state.lockedAnchorId !== null) drawer.renderContent(state.lockedAnchorId);
   }
-  Object.entries(dimBtns).forEach(([k, b]) => b.addEventListener('click', () => setDimension(k)));
+  Object.entries(dimBtns).forEach(([k, b]) => b?.addEventListener('click', () => { foley.detent(); setDimension(k); }));
   mobileDimSelect?.addEventListener('change', (e) => setDimension(e.target.value));
   document.getElementById('drawerSwitchDim').addEventListener('click', () => {
+    foley.detent();
     setDimension(DIM_ORDER[(DIM_ORDER.indexOf(state.dimension) + 1) % DIM_ORDER.length]);
   });
   document.getElementById('drawerClose').addEventListener('click', () => {
@@ -324,7 +399,6 @@ async function bootstrap() {
   wireSelect('filterEmotion', 'emotion');
   wireSelect('filterYear', 'year');
 
-  // TypedArray Acoustic Sliders (rAF-coalesced: < 0.3ms for 10,000 items!)
   const sF0Min = document.getElementById('sliderF0Min');
   const sF0Max = document.getElementById('sliderF0Max');
   const sDyn = document.getElementById('sliderDynMin');
@@ -346,11 +420,12 @@ async function bootstrap() {
     if (vMos) vMos.textContent = state.mosMin.toFixed(1);
     document.querySelectorAll('[data-f0-preset]').forEach((b) => {
       const p = b.dataset.f0Preset;
-      const on = (p === 'all' && state.f0Min === 70 && state.f0Max === 340)
+      const on = (p === 'all' && state.f0Min === F0_MIN_BOUND && state.f0Max === F0_MAX_BOUND)
         || (p === 'male' && state.f0Min === 70 && state.f0Max === 170)
         || (p === 'female' && state.f0Min === 190 && state.f0Max === 340);
       b.classList.toggle('active', on);
     });
+    renderF0Histogram();
   }
   sF0Min?.addEventListener('input', () => { state.f0Min = Math.min(Number(sF0Min.value), state.f0Max - 10); syncAcousticUI(); scheduleSliderRefresh(); });
   sF0Max?.addEventListener('input', () => { state.f0Max = Math.max(Number(sF0Max.value), state.f0Min + 10); syncAcousticUI(); scheduleSliderRefresh(); });
@@ -359,10 +434,11 @@ async function bootstrap() {
   sMos?.addEventListener('input', () => { state.mosMin = Number(sMos.value); syncAcousticUI(); scheduleSliderRefresh(); });
   document.querySelectorAll('[data-f0-preset]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      foley.detent();
       const p = btn.dataset.f0Preset;
       if (p === 'male') { state.f0Min = 70; state.f0Max = 170; }
       else if (p === 'female') { state.f0Min = 190; state.f0Max = 340; }
-      else { state.f0Min = 70; state.f0Max = 340; }
+      else { state.f0Min = F0_MIN_BOUND; state.f0Max = F0_MAX_BOUND; }
       syncAcousticUI();
       refreshFiltered(false);
     });
@@ -383,6 +459,7 @@ async function bootstrap() {
   const wireToggle = (id, key) => {
     const el = document.getElementById(id);
     el.addEventListener('click', () => {
+      foley.detent();
       state[key] = !state[key];
       el.classList.toggle('active', state[key]);
       el.setAttribute('aria-pressed', String(state[key]));
@@ -394,6 +471,7 @@ async function bootstrap() {
 
   const filterStarredBtn = document.getElementById('filterStarred');
   filterStarredBtn.addEventListener('click', () => {
+    foley.detent();
     if (window.innerWidth <= 640 && starSync.myStarred.size >= 2) {
       abTray.setOpen(!abTray.isOpen());
       return;
@@ -405,6 +483,7 @@ async function bootstrap() {
   });
 
   hoverPlayBtn.addEventListener('click', () => {
+    foley.detent();
     state.hoverPlayEnabled = !state.hoverPlayEnabled;
     if (!state.hoverPlayEnabled) { grid.cancelHoverPlay(); grid.stopIfHoverPlaying(); }
     hoverPlayBtn.classList.toggle('active', state.hoverPlayEnabled);
@@ -414,11 +493,12 @@ async function bootstrap() {
   });
 
   radioBtn.addEventListener('click', () => {
+    foley.detent();
     state.autoRadio = !state.autoRadio;
     radioBtn.classList.toggle('active', state.autoRadio);
     radioBtn.setAttribute('aria-pressed', String(state.autoRadio));
     radioBtn.textContent = state.autoRadio ? '开' : '关';
-    showToast(state.autoRadio ? '盲听电台模式已开启：播完自动切下一张' : '已切回单卡呼吸循环');
+    showToast(state.autoRadio ? '电台模式已开启：播完自动切下一条' : '已切回单卡呼吸循环');
   });
 
   foleyBtn.addEventListener('click', () => {
@@ -427,15 +507,16 @@ async function bootstrap() {
     foleyBtn.classList.toggle('active', state.foleyEnabled);
     foleyBtn.setAttribute('aria-pressed', String(state.foleyEnabled));
     foleyBtn.textContent = state.foleyEnabled ? '开' : '关';
+    if (state.foleyEnabled) foley.detent();
   });
 
-  btnToggleFilter.addEventListener('click', () => setSubbarOpen(!state.subbarOpen, false));
-  document.getElementById('btnOpenCmd').addEventListener('click', () => cmdPalette.open());
+  btnToggleFilter.addEventListener('click', () => { foley.detent(); setSubbarOpen(!state.subbarOpen, false); });
+  document.getElementById('btnOpenCmd').addEventListener('click', () => { foley.detent(); cmdPalette.open(); });
   document.getElementById('volSlider').addEventListener('input', (e) => audioEngine.setVolume(Number(e.target.value)));
   document.getElementById('btnStop').addEventListener('click', () => { deck.setManualPause(true); state.playSource = null; audioEngine.stop(); });
 
   document.getElementById('btnExportStars').addEventListener('click', () => {
-    if (starSync.myStarred.size === 0) { showToast('当前还没有贴小星星的音频'); return; }
+    if (starSync.myStarred.size === 0) { showToast('当前还没有贴星的音频'); return; }
     const items = Array.from(starSync.myStarred).sort((a, b) => a - b).map((id) => dataset.items[id]);
     const list = buildTtsManifests(items).universal;
     triggerBlobDownload(new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' }), `tts_manifest_${list.length}.json`);
@@ -456,21 +537,30 @@ async function bootstrap() {
     } finally { btn.textContent = '导出 TTS 包 (.zip)'; }
   });
 
-  // Theme toggle
+  // Theme toggle with smooth View Transitions API
   const btnTheme = document.getElementById('btnTheme');
   const syncThemeBtn = () => {
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
     btnTheme.title = isDark ? '切换为亮色主题' : '切换为暗色主题';
     btnTheme.classList.toggle('active', isDark);
   };
-  btnTheme.addEventListener('click', () => {
-    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  const applyTheme = (next) => {
     document.documentElement.setAttribute('data-theme', next);
     syncThemeBtn();
+    renderF0Histogram();
     if (state.viewMode === 'atlas') atlas.scheduleDraw(true);
     deck.redrawWaves();
     if (state.mode === 'LOCKED_DETAIL') drawer.drawStage();
     try { localStorage.setItem('dia_tts_theme', next); } catch (_) {}
+  };
+  btnTheme.addEventListener('click', () => {
+    foley.detent();
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    if (document.startViewTransition && !prefersReducedMotion()) {
+      document.startViewTransition(() => applyTheme(next));
+    } else {
+      applyTheme(next);
+    }
   });
   try { const saved = localStorage.getItem('dia_tts_theme'); if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved); } catch (_) {}
   syncThemeBtn();
@@ -482,7 +572,7 @@ async function bootstrap() {
       const el = document.getElementById(id); el.value = ''; el.classList.remove('has-val');
     });
     state.sourceType = ''; state.creator = ''; state.emotion = ''; state.year = '';
-    state.f0Min = 70; state.f0Max = 340; state.dynMin = 0; state.crMin = 0; state.mosMin = 3.0; syncAcousticUI();
+    state.f0Min = F0_MIN_BOUND; state.f0Max = F0_MAX_BOUND; state.dynMin = 0; state.crMin = 0; state.mosMin = 3.0; syncAcousticUI();
     state.unboundOnly = false; state.ccOnly = false; state.starredOnly = false;
     ['filterUnbound', 'filterCC', 'filterStarred'].forEach((id) => {
       const el = document.getElementById(id);
@@ -510,7 +600,6 @@ async function bootstrap() {
     if (state.starredOnly) refreshFiltered(true);
   });
 
-  // Audio subscriber -> Floating Mini Transport Bar + A/B Tray + Grid/Cluster/Deck/Drawer/Atlas
   const miniTransport = document.getElementById('miniTransport');
   const statPlayingTitle = document.getElementById('statPlayingTitle');
   const mtTime = document.getElementById('mtTime');
@@ -520,12 +609,13 @@ async function bootstrap() {
     const prev = state.playingId;
     state.playingId = tel.playingId;
     if (prev !== tel.playingId) {
+      document.body.classList.toggle('is-audio-playing', tel.playingId !== null);
       if (prev !== null) { grid.syncId(prev); cluster.syncId(prev); }
       if (tel.playingId !== null) {
         grid.syncId(tel.playingId); cluster.syncId(tel.playingId);
         miniTransport?.classList.add('visible');
         const it = dataset.items[tel.playingId];
-        if (statPlayingTitle) statPlayingTitle.textContent = `#${it.code} ${it.title}`;
+        if (statPlayingTitle) statPlayingTitle.textContent = it.title;
       } else {
         state.playSource = null;
         miniTransport?.classList.remove('visible');
@@ -554,7 +644,6 @@ async function bootstrap() {
     atlas.syncAudio(tel);
   });
 
-  // Unlock AudioContext on first gesture & clear pulse ring
   const unlock = () => {
     if (state.audioUnlocked) return;
     state.audioUnlocked = true;
@@ -568,7 +657,6 @@ async function bootstrap() {
   window.addEventListener('pointerdown', unlock, { once: true, passive: true });
   window.addEventListener('keydown', unlock, { once: true, passive: true });
 
-  // Single unified keyboard dispatch center
   window.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
       e.preventDefault();
@@ -616,6 +704,7 @@ async function bootstrap() {
     if (resizeRaf) return;
     resizeRaf = requestAnimationFrame(() => {
       resizeRaf = null;
+      syncSegThumb(false);
       cluster.dismiss(true);
       grid.computeMetrics();
       if (state.viewMode === 'grid') grid.render(false);
@@ -626,6 +715,8 @@ async function bootstrap() {
   document.body.dataset.view = 'swipe';
   grid.computeMetrics();
   deck.render();
+  renderF0Histogram();
+  requestAnimationFrame(() => syncSegThumb(false));
 }
 
 void bootstrap();

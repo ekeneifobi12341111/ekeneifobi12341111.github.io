@@ -1,77 +1,109 @@
-/* Apple Human Interface Guidelines — macOS Sequoia / iOS 18 / Apple Music Design System */
+/* Apple Industrial & Human Interface Design System — Optical Glass, Monochrome Order & Acoustic Synesthesia */
 :root {
   --bg: #F5F5F7;
   --bg-elevated: #FFFFFF;
   --surface: #FFFFFF;
-  --surface-glass: rgba(255, 255, 255, 0.78);
-  --surface-glass-strong: rgba(255, 255, 255, 0.90);
-  --hover-bg: rgba(0, 0, 0, 0.045);
-  --fill-subtle: rgba(120, 120, 128, 0.12);
-  --fill-med: rgba(120, 120, 128, 0.18);
-  --gutter: 8px;
+  --surface-glass: rgba(255, 255, 255, 0.72);
+  --surface-glass-strong: rgba(255, 255, 255, 0.88);
+  --hover-bg: rgba(0, 0, 0, 0.042);
+  --fill-subtle: rgba(118, 118, 128, 0.11);
+  --fill-med: rgba(118, 118, 128, 0.18);
+  --gutter: 10px;
 
   --ink: #1D1D1F;
+  --ink-secondary: #3A3A3C;
   --ink-muted: #6E6E73;
-  --ink-faint: #86868B;
-  --line: rgba(0, 0, 0, 0.08);
+  --ink-faint: #8E8E93;
+  --line: rgba(0, 0, 0, 0.075);
   --frame: rgba(0, 0, 0, 0.09);
-  --frame-strong: rgba(0, 0, 0, 0.22);
+  --frame-strong: rgba(0, 0, 0, 0.20);
 
-  --card-bg: #FFFFFF;
-  --card-border: rgba(0, 0, 0, 0.06);
-  --card-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.10), 0 4px 16px -4px rgba(0, 0, 0, 0.04);
-  --card-shadow-playing: 0 28px 68px -12px rgba(0, 122, 255, 0.18), 0 6px 20px -4px rgba(0, 0, 0, 0.06);
-  --nav-bg: rgba(245, 245, 247, 0.78);
+  /* Specular Rim Lighting & Layered Ambient Shadows */
+  --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  --rim-glass: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  --card-bg: rgba(255, 255, 255, 0.94);
+  --card-border: rgba(0, 0, 0, 0.065);
+  --card-shadow:
+    0 32px 72px -18px rgba(0, 0, 0, 0.11),
+    0 10px 26px -8px rgba(0, 0, 0, 0.05),
+    0 1px 3px rgba(0, 0, 0, 0.03),
+    var(--rim-top);
+  --card-shadow-playing:
+    0 36px 84px -16px hsla(var(--ambient-h, 211), var(--ambient-s, 90%), 50%, 0.22),
+    0 12px 28px -8px rgba(0, 0, 0, 0.06),
+    var(--rim-top);
+  --nav-bg: rgba(245, 245, 247, 0.76);
   --tile-dark: #1D1D1F;
-  --tile-light: rgba(0, 122, 255, 0.07);
+  --tile-light: rgba(0, 122, 255, 0.065);
 
-  /* Apple System Accents */
+  /* Restrained Apple System Accents */
   --accent: #007AFF;
-  --accent-soft: rgba(0, 122, 255, 0.11);
+  --accent-soft: rgba(0, 122, 255, 0.10);
   --accent-glow: rgba(0, 122, 255, 0.24);
   --sig-orange: #007AFF;
-  --sig-amber:  #FF9F0A;
-  --sig-green:  #34C759;
-  --sig-red:    #FF3B30;
+  --sig-amber: #D98A1A;
+  --sig-amber-soft: rgba(217, 138, 26, 0.13);
+  --sig-green: #28B44D;
+  --sig-red: #FF3B30;
+
+  /* Dynamic Acoustic Synesthesia Variables (updated per voice in swipeDeck.js) */
+  --ambient-h: 211;
+  --ambient-s: 82%;
+  --ambient-l: 54%;
+  --stage-pulse: 0;
 
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'PingFang SC', 'Inter', 'Helvetica Neue', sans-serif;
   --font-mono: 'SF Mono', ui-monospace, 'JetBrains Mono', Menlo, monospace;
   --nav-h: 52px;
   --drawer-w: 420px;
+
+  --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html[data-theme="dark"] {
   --bg: #000000;
   --bg-elevated: #1C1C1E;
-  --surface: #1C1C1E;
-  --surface-glass: rgba(28, 28, 30, 0.78);
-  --surface-glass-strong: rgba(28, 28, 30, 0.92);
-  --hover-bg: rgba(255, 255, 255, 0.08);
-  --fill-subtle: rgba(120, 120, 128, 0.24);
+  --surface: #161618;
+  --surface-glass: rgba(24, 24, 27, 0.72);
+  --surface-glass-strong: rgba(28, 28, 30, 0.88);
+  --hover-bg: rgba(255, 255, 255, 0.075);
+  --fill-subtle: rgba(120, 120, 128, 0.22);
   --fill-med: rgba(120, 120, 128, 0.34);
 
   --ink: #F5F5F7;
-  --ink-muted: #A1A1A6;
-  --ink-faint: #6E6E73;
-  --line: rgba(255, 255, 255, 0.10);
-  --frame: rgba(255, 255, 255, 0.12);
-  --frame-strong: rgba(255, 255, 255, 0.28);
+  --ink-secondary: #D1D1D6;
+  --ink-muted: #98989D;
+  --ink-faint: #636366;
+  --line: rgba(255, 255, 255, 0.09);
+  --frame: rgba(255, 255, 255, 0.13);
+  --frame-strong: rgba(255, 255, 255, 0.26);
 
-  --card-bg: #1C1C1E;
-  --card-border: rgba(255, 255, 255, 0.10);
-  --card-shadow: 0 28px 70px -12px rgba(0, 0, 0, 0.65), 0 4px 18px -4px rgba(0, 0, 0, 0.4);
-  --card-shadow-playing: 0 30px 76px -12px rgba(10, 132, 255, 0.28), 0 6px 24px -4px rgba(0, 0, 0, 0.5);
-  --nav-bg: rgba(18, 18, 20, 0.78);
+  /* Specular Rim Lighting for OLED Dark Depth */
+  --rim-top: inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
+  --rim-glass: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  --card-bg: rgba(28, 28, 31, 0.92);
+  --card-border: rgba(255, 255, 255, 0.095);
+  --card-shadow:
+    0 36px 84px -14px rgba(0, 0, 0, 0.76),
+    0 10px 28px -6px rgba(0, 0, 0, 0.48),
+    var(--rim-top);
+  --card-shadow-playing:
+    0 40px 92px -12px hsla(var(--ambient-h, 211), var(--ambient-s, 85%), 56%, 0.30),
+    0 12px 30px -6px rgba(0, 0, 0, 0.56),
+    var(--rim-top);
+  --nav-bg: rgba(14, 14, 16, 0.76);
   --tile-dark: #F5F5F7;
   --tile-light: rgba(10, 132, 255, 0.14);
 
   --accent: #0A84FF;
-  --accent-soft: rgba(10, 132, 255, 0.18);
+  --accent-soft: rgba(10, 132, 255, 0.17);
   --accent-glow: rgba(10, 132, 255, 0.32);
   --sig-orange: #0A84FF;
-  --sig-amber:  #FFD60A;
-  --sig-green:  #30D158;
-  --sig-red:    #FF453A;
+  --sig-amber: #FFD056;
+  --sig-amber-soft: rgba(255, 208, 86, 0.16);
+  --sig-green: #30D158;
+  --sig-red: #FF453A;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -83,15 +115,27 @@ html, body {
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 13px;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow: hidden;
   user-select: none;
 }
 
+.tabular, .nav-count, .mt-time, .tile-dur, .sc-wave-ticks, .d-item-id, .at-meta, .ac-val {
+  font-variant-numeric: tabular-nums;
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Smooth View Transitions circular reveal for theme toggle */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 360ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

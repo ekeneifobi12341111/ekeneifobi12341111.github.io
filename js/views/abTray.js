@@ -1,6 +1,9 @@
 import { audioEngine } from '../audio/audioEngine.js';
+import { foley } from '../audio/foley.js';
 import { PLAY_SVG, STOP_SVG, triggerBlobDownload, showToast } from '../utils/dom.js';
 import { buildTtsManifests, buildTtsZipPack } from '../audio/ttsExporter.js';
+
+const BLIND_LABELS = ['声音 A', '声音 B', '声音 C', '声音 D'];
 
 export function createAbTray(store) {
   const { state } = store;
@@ -9,8 +12,10 @@ export function createAbTray(store) {
   const panel = document.getElementById('abPanel');
   const listEl = document.getElementById('abList');
   const cycleBtn = document.getElementById('abCycleBtn');
+  const blindBtn = document.getElementById('abBlindBtn');
   let open = false;
   let blindCycle = false;
+  let blindMask = false;
   const progRefs = new Map();
 
   function getCandidates() {
@@ -24,11 +29,18 @@ export function createAbTray(store) {
 
     pill.style.display = total >= 2 ? 'inline-flex' : 'none';
     pill.textContent = open ? '收起对比' : `A/B 对比 · ${total}`;
-    if (total < 2) { open = false; blindCycle = false; }
+    if (total < 2) { open = false; blindCycle = false; blindMask = false; }
     panel.classList.toggle('open', open);
+
     if (cycleBtn) {
-      cycleBtn.textContent = blindCycle ? '循环盲测: 开' : '循环盲测: 关';
+      cycleBtn.textContent = blindCycle ? '轮播中' : '轮播';
+      cycleBtn.classList.toggle('active', blindCycle);
       cycleBtn.setAttribute('aria-pressed', String(blindCycle));
+    }
+    if (blindBtn) {
+      blindBtn.textContent = blindMask ? '揭晓身份' : '盲测遮罩';
+      blindBtn.classList.toggle('active', blindMask);
+      blindBtn.setAttribute('aria-pressed', String(blindMask));
     }
 
     if (!open) return;
@@ -41,14 +53,16 @@ export function createAbTray(store) {
       const row = document.createElement('div');
       row.className = 'ab-row' + (active ? ' is-playing' : '');
       row.dataset.id = String(id);
+      const titleHtml = blindMask
+        ? `<div class="ab-title">${BLIND_LABELS[idx] || `声音 ${idx + 1}`} <span class="ab-blind-tag">盲听中</span></div>
+           <div class="ab-meta">时长 ${item.duration_str} · 按 ${idx + 1} 键瞬时切换</div>`
+        : `<div class="ab-title">${item.title}</div>
+           <div class="ab-meta">${item.sourceEntity} · ${item.voiceName} · ${item.f0}Hz · 复刻 ${item.cr}</div>`;
       row.innerHTML = `
         <span class="ab-key">${idx + 1}</span>
         <button class="ab-play" type="button" data-ab="play">${active ? STOP_SVG : PLAY_SVG}</button>
-        <div class="ab-info">
-          <div class="ab-title">${item.title}</div>
-          <div class="ab-meta">${item.code} · ${item.sourceEntity} · ${item.voiceName} · ${item.duration_str}</div>
-        </div>
-        <button class="d-btn tool" type="button" data-ab="wav">WAV</button>
+        <div class="ab-info">${titleHtml}</div>
+        ${blindMask ? '' : '<button class="d-btn tool" type="button" data-ab="wav">WAV</button>'}
         <button class="d-btn tool" type="button" data-ab="remove" title="移出星标">✕</button>
         <div class="ab-prog"></div>
       `;
@@ -63,10 +77,18 @@ export function createAbTray(store) {
     render();
   }
 
-  pill?.addEventListener('click', () => setOpen(!open));
+  pill?.addEventListener('click', () => { foley.detent(); setOpen(!open); });
   document.getElementById('abCloseBtn')?.addEventListener('click', () => setOpen(false));
 
+  blindBtn?.addEventListener('click', () => {
+    foley.detent();
+    blindMask = !blindMask;
+    render();
+    showToast(blindMask ? '已开启纯听感盲测：按 1–4 对比后点击「揭晓身份」' : '已揭晓全部声线身份与复刻分');
+  });
+
   cycleBtn?.addEventListener('click', () => {
+    foley.detent();
     blindCycle = !blindCycle;
     render();
     if (blindCycle) {
@@ -75,7 +97,7 @@ export function createAbTray(store) {
         state.playSource = 'click';
         audioEngine.play(state.dataset.items[ids[0]]);
       }
-      showToast('已开启 A/B 循环盲测（自动轮播对比）');
+      showToast('已开启 A/B 自动轮播对比');
     }
   });
 
@@ -91,7 +113,7 @@ export function createAbTray(store) {
         state.playSource = 'click';
         audioEngine.play(state.dataset.items[nextId]);
       }
-    }, 350);
+    }, 320);
   });
 
   listEl?.addEventListener('click', async (e) => {
@@ -123,12 +145,12 @@ export function createAbTray(store) {
     const items = getCandidates().map((id) => state.dataset.items[id]);
     if (items.length === 0) return;
     const btn = e.currentTarget;
-    btn.textContent = '打包中';
+    btn.textContent = '...';
     try {
       const zip = await buildTtsZipPack(items, audioEngine);
       triggerBlobDownload(zip, `tts_voice_pack_${items.length}.zip`);
       showToast(`已打包 ${items.length} 条音频 + CosyVoice/F5/Fish 清单`);
-    } finally { btn.textContent = 'ZIP包'; }
+    } finally { btn.textContent = 'ZIP'; }
   });
 
   let lastActiveProgId = null;
@@ -148,6 +170,7 @@ export function createAbTray(store) {
     const ids = getCandidates();
     const id = ids[slotIndex];
     if (id === undefined) return false;
+    foley.detent();
     state.playSource = 'click';
     audioEngine.play(state.dataset.items[id]);
     return true;

@@ -5,14 +5,47 @@ import { stepSpring, createVelocityTracker } from '../utils/spring.js';
 
 const DIM_SHORT = { topic: '按题材', voice: '按声线', source: '按博主' };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const WAVE_COUNT = 60;
+const WAVE_COUNT = 56;
 
 function fmtSec(ms, ratio) {
   const sec = ((ms / 1000) * clamp(ratio, 0, 1)).toFixed(1);
   return `${sec.padStart(4, '0')}s`;
 }
 
-// Precompute 60-bar normalized amplitudes once per item
+/**
+ * Acoustic Synesthesia — maps F0 (70..340Hz) and vocal dynamics (0..100)
+ * to a refined, low-saturation Apple Music ambient color temperature:
+ *   Warm deep baritone (70-130Hz)  -> Champagne Amber / Warm Terracotta (28..44deg)
+ *   Mid narrative (135-205Hz)      -> Neutral Sapphire / Slate Blue (204..224deg)
+ *   Bright soprano (210-340Hz)     -> Cool Crystalline Indigo / Violet (232..268deg)
+ */
+function computeAcousticAura(item) {
+  const f0 = clamp(item?.f0 ?? 160, 70, 340);
+  const dyn = clamp(item?.dyn ?? 50, 0, 100);
+  let hue;
+  if (f0 < 145) {
+    const t = (f0 - 70) / 75;
+    hue = 28 + t * 18; // Warm amber-gold
+  } else if (f0 < 210) {
+    const t = (f0 - 145) / 65;
+    hue = 202 + t * 24; // Crisp sapphire
+  } else {
+    const t = (f0 - 210) / 130;
+    hue = 228 + t * 38; // Luminous blue-violet
+  }
+  const sat = Math.round(58 + (dyn / 100) * 28);
+  const light = 54;
+  return { h: Math.round(hue), s: `${sat}%`, l: `${light}%` };
+}
+
+// Segment Chinese/English prompt into synced lyric phrases for Apple Music-style reading cadence
+function buildLyricsHtml(text) {
+  const safe = String(text || '').replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+  const parts = safe.match(/[^，。！？、；：,.!?;:\n]+[，。！？、；：,.!?;:\n]*/g) || [safe];
+  return parts.map((seg, i) => `<span class="ly-seg" data-ly-idx="${i}">${seg}</span>`).join('');
+}
+
+// Precompute 56-bar normalized amplitudes once per item
 const waveProfileCache = new WeakMap();
 function getWaveProfile(item) {
   let profile = waveProfileCache.get(item);
@@ -36,8 +69,8 @@ function getWaveProfile(item) {
 
 function measureCanvas(canvas) {
   const rect = canvas.getBoundingClientRect();
-  const cssW = Math.max(120, rect.width || 360);
-  const cssH = Math.max(44, rect.height || 76);
+  const cssW = Math.max(120, rect.width || 300);
+  const cssH = Math.max(40, rect.height || 58);
   const dpr = window.devicePixelRatio || 1;
   const w = Math.round(cssW * dpr);
   const h = Math.round(cssH * dpr);
@@ -60,7 +93,7 @@ function fillPill(ctx, x, y, w, h) {
   }
 }
 
-// Apple Voice Memos / Podcasts Rounded-Pill Waveform (Light & Dark Native)
+// Apple Voice Memos Rounded-Pill Waveform (single source of truth for playback progress & scrub)
 function drawWaveCanvas(canvas, item, progress = 0, bins = null, level = 0) {
   if (!canvas || !item) return;
   const dim = canvas._dim || measureCanvas(canvas);
@@ -72,18 +105,17 @@ function drawWaveCanvas(canvas, item, progress = 0, bins = null, level = 0) {
 
   const dark = document.documentElement.getAttribute('data-theme') === 'dark';
   const step = w / WAVE_COUNT;
-  const barW = Math.max(2.2 * dpr, step * 0.52);
+  const barW = Math.max(2 * dpr, step * 0.52);
   const barOffset = (step - barW) * 0.5;
   const midY = h * 0.5;
   const playedIdx = progress > 0 ? Math.floor(progress * WAVE_COUNT) : -1;
   const profile = getWaveProfile(item);
   const hasBins = Boolean(bins && bins.length > 0 && progress > 0);
 
-  const unplayedColor = dark ? 'rgba(255, 255, 255, 0.20)' : 'rgba(29, 29, 31, 0.13)';
+  const unplayedColor = dark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(29, 29, 31, 0.13)';
   const playedColor = dark ? '#0A84FF' : '#007AFF';
   const activeTipColor = dark ? '#5AC8FA' : '#389BFF';
 
-  // Unplayed rounded pills
   ctx.fillStyle = unplayedColor;
   for (let i = playedIdx + 1; i < WAVE_COUNT; i++) {
     let amp = profile[i];
@@ -94,18 +126,17 @@ function drawWaveCanvas(canvas, item, progress = 0, bins = null, level = 0) {
         amp = clamp(amp * (0.9 + fft * 0.25 * (1 - dist / 6)), 0.14, 0.96);
       }
     }
-    const barH = Math.max(5 * dpr, amp * h * 0.84);
+    const barH = Math.max(4 * dpr, amp * h * 0.84);
     fillPill(ctx, i * step + barOffset, midY - barH * 0.5, barW, barH);
   }
 
-  // Played rounded pills (Apple Blue + live FFT modulation near playhead)
   if (playedIdx >= 0) {
     const maxI = Math.min(WAVE_COUNT - 1, playedIdx);
     const tailStart = Math.max(0, maxI - 6);
 
     ctx.fillStyle = playedColor;
     for (let i = 0; i < tailStart; i++) {
-      const barH = Math.max(5 * dpr, profile[i] * h * 0.84);
+      const barH = Math.max(4 * dpr, profile[i] * h * 0.84);
       fillPill(ctx, i * step + barOffset, midY - barH * 0.5, barW, barH);
     }
 
@@ -117,16 +148,15 @@ function drawWaveCanvas(canvas, item, progress = 0, bins = null, level = 0) {
       }
       const heat = (i - tailStart + 1) / Math.max(1, maxI - tailStart + 1);
       ctx.fillStyle = heat > 0.65 ? activeTipColor : playedColor;
-      const barH = Math.max(6 * dpr, amp * h * 0.88);
+      const barH = Math.max(5 * dpr, amp * h * 0.88);
       fillPill(ctx, i * step + barOffset, midY - barH * 0.5, barW, barH);
     }
   }
 
-  // Clean Rounded Playhead Needle
   if (progress > 0) {
-    const px = clamp(w * progress, 0, w - 2.2 * dpr);
+    const px = clamp(w * progress, 0, w - 2 * dpr);
     ctx.fillStyle = playedColor;
-    fillPill(ctx, px, 2 * dpr, 2.2 * dpr, h - 4 * dpr);
+    fillPill(ctx, px, 2 * dpr, 2 * dpr, h - 4 * dpr);
   }
 }
 
@@ -156,6 +186,14 @@ export function createSwipeDeck(store, callbacks) {
         }
       })
     : null;
+
+  function applyStageAura(item) {
+    if (!deckStage || !item) return;
+    const aura = computeAcousticAura(item);
+    deckStage.style.setProperty('--ambient-h', String(aura.h));
+    deckStage.style.setProperty('--ambient-s', aura.s);
+    deckStage.style.setProperty('--ambient-l', aura.l);
+  }
 
   function cancelLoopTimer() {
     if (loopTimer !== null) { clearTimeout(loopTimer); loopTimer = null; }
@@ -228,6 +266,7 @@ export function createSwipeDeck(store, callbacks) {
     userPausedManually = false;
     const cur = getDeckItem(0);
     if (!cur) return;
+    applyStageAura(cur);
     lastProgress = offsetRatio;
     state.playSource = 'click';
     audioEngine.play(cur, offsetRatio);
@@ -260,59 +299,76 @@ export function createSwipeDeck(store, callbacks) {
     const dimText = DIM_SHORT[state.dimension] || '按题材';
     const card = document.createElement('div');
     const isPlaying = state.playingId === item.id;
+    const aura = computeAcousticAura(item);
     card.className = `swipe-card depth-${depth}${isPlaying ? ' is-playing-card' : ''}`;
     card.dataset.id = String(item.id);
+    card.style.setProperty('--card-h', String(aura.h));
+    card.style.setProperty('--card-s', aura.s);
+    card.style.setProperty('--card-l', aura.l);
+
     const isStarred = state.starSync.myStarred.has(item.id);
     const sc = state.starSync.starCounts[item.id] || 0;
     const awaiting = depth === 0 && !state.audioUnlocked && !isPlaying;
-    const qcDot = item.dnsmos >= 4.0 ? '<span class="sc-qc-dot" title="高音质 QC (DNSMOS >= 4.0)"></span>' : '';
-    const hiCr = item.cr >= 85;
+    const studioBadge = item.dnsmos >= 4.0 ? '<span class="sc-lossless-badge" title="高音质母带级 (DNSMOS ≥ 4.0)">Studio</span>' : '';
 
     card.innerHTML = `
-      <div class="sc-spec-band">
-        <span class="sc-spec-id"><span class="sc-live-led"></span>#${item.code}</span>
-        <span class="sc-spec-metrics">
-          <span class="sc-metric-pill" title="基频 F0">${item.f0}Hz</span>
-          <span class="sc-metric-pill ${hiCr ? 'is-hi-cr' : ''}" title="声音复刻推荐分">复刻 ${item.cr}</span>
-          <span>${qcDot}${item.dnsmos}</span>
-        </span>
+      <div class="sc-header">
+        <div class="sc-identity">
+          <span class="sc-live-led"></span>
+          <div class="sc-title">${item.title}</div>
+        </div>
+        <div class="sc-header-right">
+          ${studioBadge}
+          <button class="sc-spec-btn" type="button" data-deck-action="spec" title="查看声学参数与编号" aria-label="声学参数">i</button>
+        </div>
       </div>
-      <div class="sc-progress-track"><div class="sc-progress-fill"></div></div>
+
+      <div class="sc-spec-popover" data-spec-popover>
+        <div class="sc-sp-cell"><small>基频 F0</small><strong>${item.f0} Hz</strong></div>
+        <div class="sc-sp-cell"><small>表现力</small><strong>${item.dyn}</strong></div>
+        <div class="sc-sp-cell"><small>复刻推荐</small><strong>${item.cr} / 100</strong></div>
+        <div class="sc-sp-cell"><small>纯净度 MOS</small><strong>${item.dnsmos}</strong></div>
+        <div class="sc-sp-cell"><small>编号</small><strong>#${item.code}</strong></div>
+        <div class="sc-sp-cell"><small>出处年份</small><strong>${item.platform} ${item.year}</strong></div>
+      </div>
+
       <div class="swipe-stamp stamp-like">★ 已贴星</div>
       <div class="swipe-stamp stamp-pass">跳过</div>
       <div class="swipe-stamp stamp-sim">↑ 相似 16 条</div>
-      <div class="sc-visual">
-        <button class="sc-center-play ${awaiting ? 'is-awaiting' : ''}" type="button" data-deck-action="play" aria-label="播放">
-          <span class="sc-play-halo" aria-hidden="true"></span>
-          <span class="sc-play-icon">${isPlaying ? STOP_SVG : PLAY_SVG}</span>
-        </button>
+
+      <div class="sc-lyrics-stage">
+        <div class="sc-meta-line">
+          <button class="sc-meta-link" type="button" data-deck-filter="creator" data-val="${item.sourceEntity}" title="只看此来源">${item.sourceEntity}</button>
+          <span class="sc-meta-dot">·</span>
+          <button class="sc-meta-link" type="button" data-deck-filter="emotion" data-val="${item.emotion}" title="只看此情绪">${item.emotion}</button>
+          <span class="sc-meta-dot">·</span>
+          <span>${item.voiceName}</span>
+          ${item.suffix ? `<span class="sc-meta-dot">·</span><span>${item.suffix}</span>` : ''}
+        </div>
+        <div class="sc-prompt">${buildLyricsHtml(item.prompt_text)}</div>
         <div class="sc-unlock-tip ${awaiting ? '' : 'hidden'}">轻点卡片或按空格开启试听</div>
-        <div class="sc-wave-wrap" title="拖动或点击波形调整播放位置">
-          <canvas class="sc-wave-canvas"></canvas>
-          <div class="sc-wave-ticks">
-            <span class="sc-tick-cur">00.0s</span>
-            <span>${item.duration_str}</span>
-          </div>
-          <div class="sc-scrub-tip">00.0s / ${item.duration_str}</div>
-        </div>
       </div>
-      <div class="sc-bio">
-        <div class="sc-head-line">
-          <div class="sc-title">${item.title}</div>
-          <span class="sc-suffix-tag">${item.suffix || '原声'}</span>
+
+      <div class="sc-transport">
+        <div class="sc-wave-row">
+          <button class="sc-center-play ${awaiting ? 'is-awaiting' : ''}" type="button" data-deck-action="play" aria-label="播放">
+            <span class="sc-play-halo" aria-hidden="true"></span>
+            <span class="sc-play-icon">${isPlaying ? STOP_SVG : PLAY_SVG}</span>
+          </button>
+          <div class="sc-wave-wrap" title="拖动或点击波形调整播放位置">
+            <canvas class="sc-wave-canvas"></canvas>
+            <div class="sc-wave-ticks">
+              <span class="sc-tick-cur">00.0s</span>
+              <span>${item.duration_str}</span>
+            </div>
+            <div class="sc-scrub-tip">00.0s / ${item.duration_str}</div>
+          </div>
         </div>
-        <div class="sc-pills">
-          <button class="sc-pill-btn" type="button" data-deck-filter="creator" data-val="${item.sourceEntity}" title="只看此来源">${item.sourceEntity}</button>
-          <button class="sc-pill-btn" type="button" data-deck-filter="emotion" data-val="${item.emotion}" title="只看此情绪">${item.emotion}</button>
-          <span class="sc-pill">${item.voiceName}</span>
-          <span class="sc-pill">${item.platform} ${item.year}</span>
-        </div>
-        <div class="sc-prompt">${item.prompt_text}</div>
         <div class="sc-sub-actions">
-          <span>${item.sourceCategory}${isStarred ? ` · ★${sc}` : ''} · ${state.deckCursor + depth + 1}/${state.filteredCount}</span>
+          <span class="tabular">${item.sourceCategory}${isStarred ? ` · ★${sc}` : ''} · ${state.deckCursor + depth + 1}/${state.filteredCount}</span>
           <div class="sc-sub-links">
             <button type="button" data-deck-action="copy">复制台词</button>
-            <button type="button" data-deck-action="cluster">${dimText}相似16条</button>
+            <button type="button" data-deck-action="cluster">${dimText}相似 16</button>
           </div>
         </div>
       </div>
@@ -327,7 +383,6 @@ export function createSwipeDeck(store, callbacks) {
       playIcon: card.querySelector('.sc-play-icon'),
       playHalo: card.querySelector('.sc-play-halo'),
       unlockTip: card.querySelector('.sc-unlock-tip'),
-      fillEl: card.querySelector('.sc-progress-fill'),
       tickCur: card.querySelector('.sc-tick-cur'),
       scrubTip: card.querySelector('.sc-scrub-tip'),
       waveWrap: card.querySelector('.sc-wave-wrap'),
@@ -335,9 +390,13 @@ export function createSwipeDeck(store, callbacks) {
       likeStamp: card.querySelector('.stamp-like'),
       passStamp: card.querySelector('.stamp-pass'),
       simStamp: card.querySelector('.stamp-sim'),
+      specBtn: card.querySelector('[data-deck-action="spec"]'),
+      specPopover: card.querySelector('[data-spec-popover]'),
+      lySegs: card.querySelectorAll('.ly-seg'),
       lastActive: isPlaying,
       lastTickStr: '00.0s',
-      lastProgress: -1
+      lastProgress: -1,
+      lastSpokenIdx: -1
     };
 
     if (canvasRO) canvasRO.observe(canvas);
@@ -346,6 +405,17 @@ export function createSwipeDeck(store, callbacks) {
       drawWaveCanvas(canvas, item, isPlaying ? lastProgress : 0);
     });
     return card;
+  }
+
+  function syncLyricsProgress(r, progress, active) {
+    const segs = r?.lySegs;
+    if (!segs || segs.length === 0) return;
+    const spokenIdx = active ? Math.floor(progress * segs.length) : -1;
+    if (spokenIdx === r.lastSpokenIdx) return;
+    r.lastSpokenIdx = spokenIdx;
+    for (let i = 0; i < segs.length; i++) {
+      segs[i].classList.toggle('is-spoken', active && i <= spokenIdx);
+    }
   }
 
   function cleanupCard(card) {
@@ -413,6 +483,7 @@ export function createSwipeDeck(store, callbacks) {
       topCardRef = next1;
       const promotedItem = next1._refs?.item || state.dataset.items[Number(next1.dataset.id)];
       if (promotedItem) {
+        applyStageAura(promotedItem);
         attachGestures(next1, promotedItem);
         const cv = next1._refs?.waveCanvas;
         if (cv) requestAnimationFrame(() => { measureCanvas(cv); drawWaveCanvas(cv, promotedItem, 0); });
@@ -518,6 +589,7 @@ export function createSwipeDeck(store, callbacks) {
     if (state.filterEpoch !== epochBefore) { syncUndoBadge(); return; }
 
     state.deckCursor = last.cursor;
+    applyStageAura(item);
 
     const old2 = deckStack.querySelector('.swipe-card.depth-2');
     const old1 = deckStack.querySelector('.swipe-card.depth-1');
@@ -565,7 +637,7 @@ export function createSwipeDeck(store, callbacks) {
     }
 
     playTopCard();
-    showToast(`已撤回至 #${item.code} ${item.title}`);
+    showToast(`已撤回至 ${item.title}`);
   }
 
   function resetParallax() {
@@ -607,7 +679,6 @@ export function createSwipeDeck(store, callbacks) {
       if (!r.waveCanvas) return;
       const rect = cachedWaveRect || r.waveCanvas.getBoundingClientRect();
       scrubRatio = clamp((clientX - rect.left) / Math.max(1, rect.width), 0, 0.98);
-      if (r.fillEl) r.fillEl.style.transform = `scaleX(${scrubRatio.toFixed(4)})`;
       const timeText = fmtSec(item.duration_ms, scrubRatio);
       if (r.tickCur && r.lastTickStr !== timeText) {
         r.tickCur.textContent = timeText;
@@ -618,6 +689,7 @@ export function createSwipeDeck(store, callbacks) {
         r.scrubTip.style.left = `${(scrubRatio * 100).toFixed(1)}%`;
       }
       drawWaveCanvas(r.waveCanvas, item, scrubRatio);
+      syncLyricsProgress(r, scrubRatio, true);
     };
 
     const renderDragFrame = () => {
@@ -654,6 +726,7 @@ export function createSwipeDeck(store, callbacks) {
         }
       }
 
+      // Continuous gesture-driven depth interpolation for underlying cards
       const p = Math.min(1, Math.hypot(dx, Math.min(0, dy)) / threshX);
       if (cachedNext1) {
         cachedNext1.style.transition = 'none';
@@ -663,7 +736,7 @@ export function createSwipeDeck(store, callbacks) {
       if (cachedNext2) {
         cachedNext2.style.transition = 'none';
         cachedNext2.style.transform = `translate3d(0, ${(30 - 14 * p).toFixed(2)}px, 0) scale(${(0.90 + 0.05 * p).toFixed(4)})`;
-        cachedNext2.style.opacity = (0.38 + 0.34 * p).toFixed(3);
+        cachedNext2.style.opacity = (0.36 + 0.36 * p).toFixed(3);
       }
     };
 
@@ -704,7 +777,7 @@ export function createSwipeDeck(store, callbacks) {
         }
         if (n2) {
           n2.style.transform = `translate3d(0, ${(30 - 14 * p).toFixed(2)}px, 0) scale(${(0.90 + 0.05 * p).toFixed(4)})`;
-          n2.style.opacity = (0.38 + 0.34 * p).toFixed(3);
+          n2.style.opacity = (0.36 + 0.36 * p).toFixed(3);
         }
 
         if (Math.abs(curX) < 0.3 && Math.abs(curY) < 0.3 && Math.abs(vx) < 2 && Math.abs(vy) < 2) {
@@ -721,7 +794,7 @@ export function createSwipeDeck(store, callbacks) {
 
     card.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
-      if (e.target.closest('.sc-prompt') || e.target.closest('[data-deck-filter]')) return;
+      if (e.target.closest('.sc-prompt') || e.target.closest('[data-deck-filter]') || e.target.closest('[data-deck-action]') || e.target.closest('[data-spec-popover]')) return;
       audioEngine.ensureContext();
       cancelActiveSpring();
 
@@ -760,118 +833,128 @@ export function createSwipeDeck(store, callbacks) {
       if (!dragRaf) dragRaf = requestAnimationFrame(renderDragFrame);
     });
 
-    card.addEventListener('click', (e) => {
-      const fBtn = e.target.closest('[data-deck-filter]');
-      if (!fBtn) return;
-      e.stopPropagation();
-      callbacks.onQuickFilter(fBtn.dataset.deckFilter, fBtn.dataset.val);
-    });
-
-    card.addEventListener('pointerup', async (e) => {
+    const finishPointer = (e, cancelled = false) => {
       if (scrubbing) {
         scrubbing = false;
         cachedWaveRect = null;
         r.waveWrap?.classList.remove('is-scrubbing');
-        previewScrubUI(e.clientX);
-        lastProgress = scrubRatio;
-        userPausedManually = false;
-        state.playSource = 'click';
-        audioEngine.play(item, scrubRatio);
+        if (!cancelled) {
+          foley.detent();
+          playTopCard(scrubRatio);
+        }
         return;
       }
       if (!dragging) return;
       dragging = false;
       if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = null; }
-      dx = targetDx;
-      dy = targetDy;
       card.classList.remove('is-dragging');
 
-      if (!moved) {
-        resetParallax();
-        const btn = e.target.closest('[data-deck-action]');
-        const act = btn ? btn.dataset.deckAction : 'play';
-        if (act === 'copy') {
-          await copyTextSafe(item.prompt_text);
-          showToast(`已复制 ${item.code} 台词`);
-        } else if (act === 'cluster') {
-          callbacks.onOpenSimilar(item.id);
-        } else {
-          if (performance.now() - state.lastUnlockAt < 300) return;
-          if (state.playingId === item.id) {
+      const { vx, vy } = velTracker.velocity();
+      const threshX = window.innerWidth <= 640 ? 64 : 88;
+      const threshY = window.innerWidth <= 640 ? 64 : 84;
+      const flickRight = !cancelled && (dx > threshX || (dx > 28 && vx > 0.55));
+      const flickLeft  = !cancelled && (dx < -threshX || (dx < -28 && vx < -0.55));
+      const flickUp    = !cancelled && (dy < -threshY || (dy < -32 && vy < -0.55)) && Math.abs(dy) > Math.abs(dx);
+
+      if (flickRight) {
+        commitSwipe('like', { fromGesture: true, dx, dy, vx, vy, grabSign });
+      } else if (flickLeft) {
+        commitSwipe('pass', { fromGesture: true, dx, dy, vx, vy, grabSign });
+      } else if (flickUp) {
+        foley.detent();
+        springBackCard(vx, vy);
+        callbacks.onOpenSimilar(item.id);
+      } else {
+        if (!moved && !cancelled && !e.target.closest('button')) {
+          if (r.specPopover?.classList.contains('open')) {
+            r.specPopover.classList.remove('open');
+            r.specBtn?.classList.remove('open');
+          } else if (state.playingId === item.id && performance.now() - (state.lastUnlockAt || 0) > 260) {
             userPausedManually = true;
-            cancelLoopTimer();
             state.playSource = null;
             audioEngine.stop();
           } else {
             playTopCard(0);
           }
         }
+        springBackCard(vx, vy);
+      }
+    };
+
+    card.addEventListener('pointerup', (e) => finishPointer(e, false));
+    card.addEventListener('pointercancel', (e) => finishPointer(e, true));
+
+    card.addEventListener('click', async (e) => {
+      const fBtn = e.target.closest('[data-deck-filter]');
+      if (fBtn) {
+        e.stopPropagation();
+        foley.detent();
+        callbacks.onQuickFilter(fBtn.dataset.deckFilter, fBtn.dataset.val);
         return;
       }
-
-      const { vx, vy } = velTracker.get(performance.now());
-      const threshX = window.innerWidth <= 640 ? 64 : 88;
-      const threshY = window.innerWidth <= 640 ? 64 : 84;
-      const isFastRight = vx > 0.45 && dx > 24 && dx >= Math.abs(dy);
-      const isFastLeft  = vx < -0.45 && dx < -24 && -dx >= Math.abs(dy);
-      const isFastUp    = vy < -0.45 && dy < -24 && -dy > Math.abs(dx);
-      const physics = { dx, dy, vx, vy, grabSign, fromGesture: true };
-
-      if ((dx > threshX && dx >= Math.abs(dy)) || isFastRight) commitSwipe('like', physics);
-      else if ((dx < -threshX && -dx >= Math.abs(dy)) || isFastLeft) commitSwipe('pass', physics);
-      else if ((dy < -threshY && -dy > Math.abs(dx)) || isFastUp) { springBackCard(vx, vy); callbacks.onOpenSimilar(item.id); }
-      else springBackCard(vx, vy);
-    });
-
-    card.addEventListener('pointercancel', () => {
-      scrubbing = false;
-      dragging = false;
-      cachedWaveRect = null;
-      if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = null; }
-      r.waveWrap?.classList.remove('is-scrubbing');
-      card.classList.remove('is-dragging');
-      springBackCard(0, 0);
+      const actBtn = e.target.closest('[data-deck-action]');
+      if (!actBtn) return;
+      e.stopPropagation();
+      const act = actBtn.dataset.deckAction;
+      if (act === 'play') {
+        if (state.playingId === item.id) {
+          userPausedManually = true;
+          state.playSource = null;
+          audioEngine.stop();
+        } else {
+          playTopCard(0);
+        }
+      } else if (act === 'spec') {
+        foley.detent();
+        const isOpen = r.specPopover?.classList.toggle('open');
+        r.specBtn?.classList.toggle('open', isOpen);
+      } else if (act === 'copy') {
+        await copyTextSafe(item.prompt_text);
+        showToast(`已复制「${item.title}」台词`);
+      } else if (act === 'cluster') {
+        foley.detent();
+        callbacks.onOpenSimilar(item.id);
+      }
     });
   }
 
   function render() {
-    cancelActiveSpring();
     flyingAnimations.clear();
-    if (canvasRO) {
-      deckStack.querySelectorAll('.sc-wave-canvas').forEach((cv) => canvasRO.unobserve(cv));
-    }
+    cancelActiveSpring();
+    deckStack.querySelectorAll('.swipe-card').forEach(cleanupCard);
     deckStack.innerHTML = '';
     topCardRef = null;
-    syncUndoBadge();
-    resetDockFeedback();
-    if (!getDeckItem(0)) { renderEmptyCard(); return; }
+
+    const topItem = getDeckItem(0);
+    if (!topItem) {
+      renderEmptyCard();
+      syncUndoBadge();
+      return;
+    }
+
+    applyStageAura(topItem);
 
     for (let depth = 2; depth >= 0; depth--) {
-      const item = getDeckItem(depth);
-      if (!item) continue;
-      const card = buildCardElement(item, depth);
+      const it = getDeckItem(depth);
+      if (!it) continue;
+      const card = buildCardElement(it, depth);
       if (depth === 0) {
-        attachGestures(card, item);
+        attachGestures(card, it);
         topCardRef = card;
+        if (!state.audioUnlocked && !prefersReducedMotion()) {
+          card.classList.add('is-nudging');
+        }
       }
       deckStack.appendChild(card);
     }
-
-    try {
-      if (!localStorage.getItem('dia_tts_onboarded') && !prefersReducedMotion()) {
-        localStorage.setItem('dia_tts_onboarded', '1');
-        if (topCardRef) setTimeout(() => topCardRef?.classList.add('is-nudging'), 350);
-      }
-    } catch (_) {}
-
+    syncUndoBadge();
     preloadUpcoming();
   }
 
   function syncAudio({ playingId, progress, level, bins }) {
-    if (state.viewMode !== 'swipe') return;
     const topCard = topCardRef || deckStack.querySelector('.swipe-card.depth-0');
-    const r = topCard?._refs;
-    if (!r) return;
+    if (!topCard || !topCard._refs) return;
+    const r = topCard._refs;
     const active = playingId === r.id;
 
     if (r.lastActive !== active) {
@@ -892,9 +975,9 @@ export function createSwipeDeck(store, callbacks) {
 
     if (r.playHalo) {
       if (active) {
-        const s = (1 + level * 0.48).toFixed(3);
+        const s = (1 + level * 0.45).toFixed(3);
         r.playHalo.style.transform = `scale(${s})`;
-        r.playHalo.style.opacity = (0.24 + level * 0.52).toFixed(3);
+        r.playHalo.style.opacity = (0.22 + level * 0.5).toFixed(3);
       } else if (r.lastProgress !== 0) {
         r.playHalo.style.transform = 'scale(1)';
         r.playHalo.style.opacity = '0';
@@ -902,9 +985,6 @@ export function createSwipeDeck(store, callbacks) {
     }
 
     const p = active ? clamp(progress, 0, 1) : 0;
-    if (r.fillEl && p !== r.lastProgress) {
-      r.fillEl.style.transform = `scaleX(${p.toFixed(4)})`;
-    }
     lastProgress = p;
     r.lastProgress = p;
 
@@ -916,6 +996,8 @@ export function createSwipeDeck(store, callbacks) {
       }
     }
 
+    syncLyricsProgress(r, p, active);
+
     if (r.waveCanvas) {
       drawWaveCanvas(r.waveCanvas, r.item, p, active ? bins : null, active ? level : 0);
     }
@@ -926,7 +1008,7 @@ export function createSwipeDeck(store, callbacks) {
   btnLike?.addEventListener('click', () => commitSwipe('like'));
   btnSim?.addEventListener('click', () => {
     const cur = getDeckItem(0);
-    if (cur) callbacks.onOpenSimilar(cur.id);
+    if (cur) { foley.detent(); callbacks.onOpenSimilar(cur.id); }
   });
 
   return {
