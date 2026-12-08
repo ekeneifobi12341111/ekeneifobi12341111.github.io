@@ -1,0 +1,16 @@
+{
+  "total_clips": 6129,
+  "license_tier_counts": {
+    "research_local_only": 6129
+  },
+  "audio_format": "webm/opus 48kHz mono 64k VBR (application=audio, -18 LUFS)",
+  "binary_graph_dtype": "uint16_le",
+  "top_k": 16,
+  "files": {
+    "dia_index": "atlas/dia_index.json",
+    "voice_top16": "atlas/voice_top16.u16",
+    "topic_top16": "atlas/topic_top16.u16",
+    "metadata_parquet": "metadata.parquet",
+    "metadata_jsonl": "metadata.jsonl"
+  }
+}
