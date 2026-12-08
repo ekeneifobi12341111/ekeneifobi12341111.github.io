@@ -1,67 +1,75 @@
-/* Tactile Industrial Skeuomorphic Design System — Brushed Anodized Hardware, Molded Cartridges & Mechanical Keycaps */
+/* Photorealistic Studio Hardware Skeuomorphism — Brushed Aluminum, Archival Paper, Dark Glass Oscilloscope & Machined Steel */
 :root {
-  --bg: #E4E2DC;
-  --bg-stage-center: #ECEAE4;
-  --bg-stage-edge: #DCD9D1;
-  --bg-elevated: #F8F7F4;
-  --surface: #F7F6F2;
-  --surface-glass: rgba(244, 242, 237, 0.86);
-  --surface-glass-strong: rgba(247, 246, 242, 0.94);
-  --hover-bg: rgba(0, 0, 0, 0.05);
-  --fill-subtle: rgba(29, 29, 31, 0.075);
-  --fill-med: rgba(29, 29, 31, 0.14);
+  --bg: #D4CFC5;
+  --bg-stage-center: #E5E0D5;
+  --bg-stage-edge: #C7C1B5;
+  --bg-elevated: #ECEAE4;
+  --surface: #ECEAE4;
+  --surface-glass: rgba(235, 232, 224, 0.90);
+  --surface-glass-strong: rgba(242, 239, 232, 0.96);
+  --hover-bg: rgba(0, 0, 0, 0.055);
+  --fill-subtle: rgba(29, 29, 31, 0.08);
+  --fill-med: rgba(29, 29, 31, 0.16);
   --gutter: 10px;
 
-  --ink: #1D1D1F;
-  --ink-secondary: #3A3A3C;
-  --ink-muted: #6E6D6A;
-  --ink-faint: #8C8B87;
-  --line: rgba(0, 0, 0, 0.09);
+  --ink: #1C1C1E;
+  --ink-secondary: #38383A;
+  --ink-muted: #666560;
+  --ink-faint: #87857F;
+  --line: rgba(0, 0, 0, 0.14);
   --line-highlight: rgba(255, 255, 255, 0.85);
-  --frame: rgba(0, 0, 0, 0.12);
-  --frame-strong: rgba(0, 0, 0, 0.22);
+  --frame: rgba(0, 0, 0, 0.18);
+  --frame-strong: rgba(0, 0, 0, 0.30);
 
-  /* Tactile Molded Cartridge Surface & Grounded Physical Shadows */
-  --rim-top: inset 0 1.5px 0 rgba(255, 255, 255, 0.96);
-  --rim-glass: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.08);
-  --card-bg: linear-gradient(180deg, #FFFFFF 0%, #F7F6F2 64%, #EEEDE8 100%);
-  --card-bg-solid: #F7F6F2;
-  --card-border: rgba(0, 0, 0, 0.09);
+  /* Photorealistic Brushed Anodized Aluminum Chassis + 5mm Molded Thickness */
+  --rim-top: inset 0 2px 1px rgba(255, 255, 255, 0.95);
+  --rim-glass: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.14);
+  --card-bg:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.03) 1px,
+      rgba(0, 0, 0, 0.018) 1px,
+      rgba(0, 0, 0, 0.018) 2px
+    ),
+    linear-gradient(168deg, #F8F7F4 0%, #E7E5DF 48%, #D8D5CD 100%);
+  --card-bg-solid: #E7E5DF;
+  --card-border: rgba(0, 0, 0, 0.22);
   --card-shadow:
-    0 2px 3px rgba(0, 0, 0, 0.08),
-    0 10px 20px -4px rgba(0, 0, 0, 0.10),
-    0 26px 52px -10px rgba(0, 0, 0, 0.14),
-    0 0 0 1px rgba(0, 0, 0, 0.09),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
-    inset 0 -3px 0 rgba(0, 0, 0, 0.07),
-    inset 1px 0 0 rgba(255, 255, 255, 0.7),
-    inset -1px 0 0 rgba(0, 0, 0, 0.03);
+    0 2px 3px rgba(0, 0, 0, 0.18),
+    0 12px 24px -4px rgba(0, 0, 0, 0.18),
+    0 36px 72px -12px rgba(0, 0, 0, 0.30),
+    0 0 0 1px rgba(0, 0, 0, 0.18),
+    inset 0 2px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -5px 2px rgba(0, 0, 0, 0.14),
+    inset 1.5px 0 1px rgba(255, 255, 255, 0.72),
+    inset -1.5px 0 1px rgba(0, 0, 0, 0.08);
   --card-shadow-playing:
-    0 2px 4px rgba(0, 0, 0, 0.09),
-    0 12px 24px -4px rgba(0, 0, 0, 0.11),
-    0 30px 58px -10px rgba(0, 0, 0, 0.16),
-    0 0 0 1px rgba(0, 0, 0, 0.11),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
-    inset 0 -3px 0 rgba(0, 0, 0, 0.08),
-    inset 1px 0 0 rgba(255, 255, 255, 0.75);
-  --nav-bg: rgba(235, 233, 227, 0.88);
+    0 2px 4px rgba(0, 0, 0, 0.20),
+    0 14px 28px -4px rgba(0, 0, 0, 0.20),
+    0 40px 78px -12px rgba(0, 0, 0, 0.34),
+    0 0 0 1px rgba(0, 0, 0, 0.22),
+    inset 0 2px 1px rgba(255, 255, 255, 0.98),
+    inset 0 -5px 2px rgba(0, 0, 0, 0.16),
+    inset 1.5px 0 1px rgba(255, 255, 255, 0.78);
+  --nav-bg: linear-gradient(180deg, #E8E6E0 0%, #D9D6CE 100%);
   --tile-dark: #1D1D1F;
   --tile-light: rgba(0, 122, 255, 0.08);
 
-  /* Recessed Instrument Well Shadows */
-  --well-bg: linear-gradient(180deg, #E2E0DA 0%, #EAE8E3 100%);
+  /* Deep Recessed Hardware Wells */
+  --well-bg: linear-gradient(180deg, #CBC8C0 0%, #D8D5CE 100%);
   --well-shadow:
-    inset 0 2px 5px rgba(0, 0, 0, 0.12),
-    inset 0 0 0 1px rgba(0, 0, 0, 0.08),
+    inset 0 2px 6px rgba(0, 0, 0, 0.22),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.14),
     0 1px 0 rgba(255, 255, 255, 0.92);
 
   /* Three-Color Semantic Constitution */
   --accent: #007AFF;
   --accent-soft: #DCEBFF;
-  --accent-glow: rgba(0, 122, 255, 0.22);
+  --accent-glow: rgba(0, 122, 255, 0.28);
   --sig-orange: #007AFF;
   --sig-amber: #D97706;
-  --sig-amber-soft: rgba(217, 119, 6, 0.14);
+  --sig-amber-soft: rgba(217, 119, 6, 0.16);
   --sig-green: #28B44D;
   --sig-red: #FF3B30;
 
@@ -77,59 +85,67 @@
 }
 
 html[data-theme="dark"] {
-  --bg: #111113;
-  --bg-stage-center: #19191C;
-  --bg-stage-edge: #0D0D0F;
-  --bg-elevated: #262629;
-  --surface: #222225;
-  --surface-glass: rgba(30, 30, 34, 0.86);
-  --surface-glass-strong: rgba(34, 34, 38, 0.94);
-  --hover-bg: rgba(255, 255, 255, 0.075);
+  --bg: #121214;
+  --bg-stage-center: #1C1B1E;
+  --bg-stage-edge: #0B0B0D;
+  --bg-elevated: #28282C;
+  --surface: #222226;
+  --surface-glass: rgba(30, 30, 34, 0.90);
+  --surface-glass-strong: rgba(34, 34, 38, 0.96);
+  --hover-bg: rgba(255, 255, 255, 0.08);
   --fill-subtle: rgba(255, 255, 255, 0.08);
-  --fill-med: rgba(255, 255, 255, 0.15);
+  --fill-med: rgba(255, 255, 255, 0.16);
 
   --ink: #F5F5F7;
-  --ink-secondary: #D1D1D6;
-  --ink-muted: #98989D;
-  --ink-faint: #6E6E73;
-  --line: rgba(0, 0, 0, 0.45);
-  --line-highlight: rgba(255, 255, 255, 0.08);
+  --ink-secondary: #D4D4D8;
+  --ink-muted: #9A9AA0;
+  --ink-faint: #6E6E74;
+  --line: rgba(0, 0, 0, 0.58);
+  --line-highlight: rgba(255, 255, 255, 0.10);
   --frame: rgba(255, 255, 255, 0.14);
   --frame-strong: rgba(255, 255, 255, 0.24);
 
-  --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  --rim-glass: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.5);
-  --card-bg: linear-gradient(180deg, #2D2D31 0%, #242428 60%, #1C1C20 100%);
-  --card-bg-solid: #242428;
-  --card-border: rgba(255, 255, 255, 0.10);
+  --rim-top: inset 0 1.5px 0 rgba(255, 255, 255, 0.18);
+  --rim-glass: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.65);
+  --card-bg:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.015) 0px,
+      rgba(255, 255, 255, 0.015) 1px,
+      rgba(0, 0, 0, 0.04) 1px,
+      rgba(0, 0, 0, 0.04) 2px
+    ),
+    linear-gradient(168deg, #35353A 0%, #27272B 52%, #1C1C20 100%);
+  --card-bg-solid: #27272B;
+  --card-border: rgba(0, 0, 0, 0.72);
   --card-shadow:
-    0 2px 4px rgba(0, 0, 0, 0.55),
-    0 12px 26px -4px rgba(0, 0, 0, 0.65),
-    0 28px 60px -10px rgba(0, 0, 0, 0.82),
-    0 0 0 1px rgba(0, 0, 0, 0.7),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.14),
-    inset 0 -3px 0 rgba(0, 0, 0, 0.55),
-    inset 1px 0 0 rgba(255, 255, 255, 0.06);
+    0 3px 5px rgba(0, 0, 0, 0.65),
+    0 16px 32px -4px rgba(0, 0, 0, 0.75),
+    0 40px 80px -10px rgba(0, 0, 0, 0.90),
+    0 0 0 1px rgba(0, 0, 0, 0.85),
+    inset 0 2px 1px rgba(255, 255, 255, 0.18),
+    inset 0 -5px 2px rgba(0, 0, 0, 0.70),
+    inset 1.5px 0 1px rgba(255, 255, 255, 0.08);
   --card-shadow-playing:
-    0 2px 5px rgba(0, 0, 0, 0.60),
-    0 14px 30px -4px rgba(0, 0, 0, 0.72),
-    0 32px 64px -10px rgba(0, 0, 0, 0.88),
+    0 3px 6px rgba(0, 0, 0, 0.72),
+    0 18px 36px -4px rgba(0, 0, 0, 0.82),
+    0 44px 86px -10px rgba(0, 0, 0, 0.94),
     0 0 0 1px rgba(255, 255, 255, 0.12),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.16),
-    inset 0 -3px 0 rgba(0, 0, 0, 0.60);
-  --nav-bg: rgba(24, 24, 27, 0.90);
+    inset 0 2px 1px rgba(255, 255, 255, 0.22),
+    inset 0 -5px 2px rgba(0, 0, 0, 0.75);
+  --nav-bg: linear-gradient(180deg, #27272B 0%, #1C1C20 100%);
   --tile-dark: #F5F5F7;
   --tile-light: rgba(10, 132, 255, 0.16);
 
-  --well-bg: linear-gradient(180deg, #131316 0%, #19191D 100%);
+  --well-bg: linear-gradient(180deg, #111114 0%, #18181C 100%);
   --well-shadow:
-    inset 0 2px 6px rgba(0, 0, 0, 0.65),
-    inset 0 0 0 1px rgba(0, 0, 0, 0.60),
-    0 1px 0 rgba(255, 255, 255, 0.08);
+    inset 0 2px 6px rgba(0, 0, 0, 0.75),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.70),
+    0 1px 0 rgba(255, 255, 255, 0.09);
 
   --accent: #0A84FF;
   --accent-soft: rgba(10, 132, 255, 0.22);
-  --accent-glow: rgba(10, 132, 255, 0.30);
+  --accent-glow: rgba(10, 132, 255, 0.34);
   --sig-orange: #0A84FF;
   --sig-amber: #FF9F0A;
   --sig-amber-soft: rgba(255, 159, 10, 0.18);
