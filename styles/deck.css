@@ -1,4 +1,4 @@
-/* Apple Music Acoustic Album Stage — Pure Neutral Matte Stage, Crisp 3-Layer Paper Stack & Optically Centered Decision Core */
+/* Apple Music Acoustic Album Stage — Pure Neutral Matte Stage, WWDC Fluid Z-Depth & Calm Graphite Pass Semantics */
 .deck-stage {
   position: absolute;
   inset: 0;
@@ -17,15 +17,18 @@
 .deck-stage.sheet-open .deck-stack { transform: translate3d(0, -14px, 0) scale(0.94); }
 .deck-stage.hidden { display: none; }
 
-/* Subtle Directional Swipe Feedback */
+/* Restrained Directional Stage Atmosphere: Warm Amber for Like, Whisper Cool Mist for Pass */
 .deck-stage::before {
   content: ''; position: absolute; inset: 0; pointer-events: none;
   opacity: 0; will-change: opacity;
   transition: opacity 220ms ease;
 }
-.deck-stage[data-glow="like"]::before { opacity: 1; background: radial-gradient(circle at 86% 48%, rgba(217, 119, 6, 0.12), transparent 52%); }
-.deck-stage[data-glow="pass"]::before { opacity: 1; background: radial-gradient(circle at 14% 48%, rgba(255, 59, 48, 0.10), transparent 52%); }
-.deck-stage[data-glow="sim"]::before  { opacity: 1; background: radial-gradient(circle at 50% 12%, rgba(0, 122, 255, 0.10), transparent 52%); }
+.deck-stage[data-glow="like"]::before { opacity: 1; background: radial-gradient(circle at 86% 48%, rgba(217, 119, 6, 0.11), transparent 52%); }
+.deck-stage[data-glow="pass"]::before { opacity: 1; background: radial-gradient(circle at 14% 48%, rgba(29, 29, 31, 0.045), transparent 52%); }
+.deck-stage[data-glow="sim"]::before  { opacity: 1; background: radial-gradient(circle at 50% 12%, rgba(0, 122, 255, 0.08), transparent 52%); }
+html[data-theme="dark"] .deck-stage[data-glow="pass"]::before {
+  background: radial-gradient(circle at 14% 48%, rgba(255, 255, 255, 0.04), transparent 52%);
+}
 
 /* Desktop Horizontal Reading Proportion (580x410) */
 .deck-stack {
@@ -39,7 +42,7 @@
   transition: transform 280ms var(--ease-spring);
 }
 
-/* Concentric Outer Squircle Card (R_outer = 26px) — Pure Neutral Paper Surface */
+/* Concentric Outer Squircle Card (R_outer = 26px) — Pure Cold-White Paper Surface */
 .swipe-card {
   position: absolute;
   inset: 0;
@@ -60,32 +63,37 @@
 }
 .swipe-card.is-dragging { cursor: grabbing; }
 
-/* 3-Layer Physical Card Stack — Bottom-Anchored so 10px & 19px Paper Lips Show Cleanly */
+/* WWDC Fluid Interfaces 3-Layer Stack: Bottom-Anchored Paper Lips + Continuous Content Dimming */
 .swipe-card.depth-0 {
   transform-origin: center center;
   z-index: 3;
 }
+.swipe-card.depth-0 > * {
+  opacity: var(--depth-content-op, 1);
+}
 .swipe-card.depth-1 {
   transform-origin: center bottom;
-  transform: translate3d(0, 10px, 0) scale(0.96);
+  transform: translate3d(0, 10px, 0) scale(0.95);
   opacity: 1;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.05);
   pointer-events: none; z-index: 2;
 }
+.swipe-card.depth-1 > * {
+  opacity: var(--depth-content-op, 0.45);
+}
 .swipe-card.depth-2 {
   transform-origin: center bottom;
-  transform: translate3d(0, 19px, 0) scale(0.92);
+  transform: translate3d(0, 19px, 0) scale(0.90);
   opacity: 0.55;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03), 0 0 0 1px rgba(0, 0, 0, 0.05);
   pointer-events: none; z-index: 1;
 }
+.swipe-card.depth-2 > * {
+  opacity: 0.20;
+}
 html[data-theme="dark"] .swipe-card.depth-1,
 html[data-theme="dark"] .swipe-card.depth-2 {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08);
-}
-.swipe-card.depth-1 > *,
-.swipe-card.depth-2 > * {
-  opacity: 0.22;
 }
 
 .swipe-card.is-nudging { animation: cardNudge 1.05s cubic-bezier(0.45, 0, 0.55, 1) 1; }
@@ -95,7 +103,7 @@ html[data-theme="dark"] .swipe-card.depth-2 {
   65% { transform: translate3d(-12px, 0, 0) rotate(-0.7deg); }
 }
 
-/* Compact Top Header */
+/* Compact Top Header with In-Place Cross-Fade Status Slot */
 .sc-header {
   position: relative; z-index: 4;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -111,10 +119,16 @@ html[data-theme="dark"] .swipe-card.depth-2 {
   text-wrap: balance;
 }
 .sc-header-right {
-  display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0;
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: flex-end;
+  min-height: 28px; flex-shrink: 0;
+}
+.sc-header-meta {
+  display: inline-flex; align-items: center; gap: 8px;
+  will-change: opacity;
 }
 .sc-lossless-badge {
-  font-family: var(--font-mono);
+  font-family: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
   font-size: 10px; font-weight: 600; letter-spacing: 0.04em;
   padding: 3px 9px; border-radius: 999px;
   background: var(--fill-subtle);
@@ -132,6 +146,46 @@ html[data-theme="dark"] .swipe-card.depth-2 {
 }
 .sc-spec-btn::after { content: ''; position: absolute; inset: -8px; }
 .sc-spec-btn:hover, .sc-spec-btn.open { background: var(--ink); color: var(--bg-elevated); }
+
+/* In-Place Cross-Fade Status Stamps (Zero Neon Glow, Zero Spatial Collision) */
+.swipe-stamp {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px; font-weight: 600; letter-spacing: 0.01em;
+  white-space: nowrap;
+  opacity: 0; pointer-events: none; z-index: 6;
+  will-change: opacity, transform;
+}
+.swipe-stamp.stamp-pass {
+  background: rgba(29, 29, 31, 0.07);
+  color: #3A3A3C;
+  border: 1px solid rgba(29, 29, 31, 0.09);
+}
+html[data-theme="dark"] .swipe-stamp.stamp-pass {
+  background: rgba(255, 255, 255, 0.10);
+  color: #E5E5EA;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.swipe-stamp.stamp-like {
+  background: var(--sig-amber-soft);
+  color: var(--sig-amber);
+  border: 1px solid rgba(217, 119, 6, 0.22);
+}
+.swipe-stamp.stamp-sim {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid rgba(0, 122, 255, 0.20);
+}
+.swipe-stamp.detent-pop { animation: detentPop 220ms cubic-bezier(0.22, 1.4, 0.36, 1); }
+@keyframes detentPop {
+  0% { transform: translateY(-50%) scale(1); }
+  50% { transform: translateY(-50%) scale(1.08); }
+  100% { transform: translateY(-50%) scale(1); }
+}
 
 /* On-Demand Acoustic Inspector Popover */
 .sc-spec-popover {
@@ -154,21 +208,7 @@ html[data-theme="dark"] .swipe-card.depth-2 {
 }
 .sc-sp-cell { display: flex; flex-direction: column; gap: 1px; }
 .sc-sp-cell small { font-size: 10px; color: var(--ink-faint); }
-.sc-sp-cell strong { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--ink); }
-
-/* Crisp Solid Swipe Stamps */
-.swipe-stamp {
-  position: absolute; top: 58px;
-  padding: 6px 14px; border-radius: 999px;
-  font-size: 12.5px; font-weight: 600; letter-spacing: 0.01em;
-  opacity: 0; pointer-events: none; z-index: 10;
-  will-change: opacity, transform;
-}
-.swipe-stamp.stamp-like { left: 22px; color: #FFFFFF; background: var(--sig-amber); box-shadow: 0 6px 18px rgba(217, 119, 6, 0.28); transform: rotate(-4deg); }
-.swipe-stamp.stamp-pass { right: 22px; color: #FFFFFF; background: var(--sig-red); box-shadow: 0 6px 18px rgba(255, 59, 48, 0.24); transform: rotate(4deg); }
-.swipe-stamp.stamp-sim  { left: 50%; transform: translateX(-50%); top: auto; bottom: 138px; color: #FFFFFF; background: var(--accent); box-shadow: 0 6px 18px rgba(0, 122, 255, 0.26); }
-.swipe-stamp.detent-pop { animation: detentPop 240ms cubic-bezier(0.22, 1.4, 0.36, 1); }
-@keyframes detentPop { 0% { scale: 1; } 50% { scale: 1.12; } 100% { scale: 1; } }
+.sc-sp-cell strong { font-family: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace; font-size: 12px; font-weight: 600; color: var(--ink); }
 
 /* Continuous Flow Center Stage: Attribution -> Editorial Lyrics */
 .sc-lyrics-stage {
@@ -215,11 +255,11 @@ button.sc-style-tag::after { content: ''; position: absolute; inset: -8px -4px; 
 button.sc-style-tag:hover { color: var(--ink); }
 .sc-style-sep { color: var(--ink-faint); opacity: 0.5; font-size: 11px; }
 
-/* Editorial Lyrics Typography: 22px Medium, 1.52 line-height, clean CJK line wrapping */
+/* Editorial Lyrics Typography: 21px Medium, 1.54 line-height, clean CJK wrapping */
 .sc-prompt {
-  font-size: 22px;
+  font-size: 21px;
   font-weight: 500;
-  line-height: 1.52;
+  line-height: 1.54;
   letter-spacing: 0.005em;
   color: var(--ink);
   user-select: none;
@@ -317,22 +357,27 @@ html[data-theme="dark"] .sc-center-play {
 }
 .sc-wave-canvas { width: 100%; height: 44px; display: block; }
 
-/* Strict Western Monospace Stack — Fixes Decimal Gap Glitch (02.7s / 08.7s) */
+/* Strict Western Monospace Stack — Zero CJK Fallback Pollution on Decimal Point */
+.sc-wave-ticks,
+.sc-wave-ticks span {
+  font-family: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+  letter-spacing: -0.02em;
+}
 .sc-wave-ticks {
   display: flex; justify-content: space-between;
   padding: 0 2px;
-  font-family: "SF Mono", ui-monospace, Menlo, monospace;
-  font-variant-numeric: tabular-nums;
   font-size: 10.5px; font-weight: 500;
   color: var(--ink-faint);
-  letter-spacing: -0.02em;
 }
 .sc-scrub-tip {
   position: absolute; top: -28px; left: 0%; transform: translateX(-50%);
   background: var(--ink); color: var(--bg-elevated);
   padding: 3px 8px; border-radius: 999px;
-  font-family: "SF Mono", ui-monospace, Menlo, monospace;
+  font-family: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
   font-size: 10.5px; font-weight: 600;
   letter-spacing: -0.02em;
   opacity: 0; pointer-events: none; white-space: nowrap;
@@ -369,7 +414,7 @@ html[data-theme="dark"] .sc-center-play {
 .sc-sub-actions button:hover { color: var(--ink); }
 .sc-sub-links { display: flex; gap: 16px; }
 
-/* Optically Centered Decision Core (跳过 / 贴星) with Independent Satellite Undo Button */
+/* Optically Centered Decision Core (跳过 / 贴星) with Independent 38px Satellite Undo */
 .deck-controls {
   flex-shrink: 0;
   margin-top: 4px;
@@ -382,13 +427,13 @@ html[data-theme="dark"] .sc-center-play {
   gap: 10px;
 }
 
-/* Independent 36x36px Circular Undo anchored 16px left of Pass — Zero Centering Drift */
+/* Independent 38x38px Circular Undo anchored 14px left of Pass — Zero Centering Drift */
 .ind-undo-circle {
   position: absolute;
-  right: calc(100% + 16px);
+  right: calc(100% + 14px);
   top: 50%;
   transform: translateY(-50%);
-  width: 36px; height: 36px;
+  width: 38px; height: 38px;
   border-radius: 50%;
   border: 1px solid rgba(0, 0, 0, 0.06);
   background: var(--bg-elevated);
@@ -398,7 +443,7 @@ html[data-theme="dark"] .sc-center-play {
   cursor: pointer;
   transition: transform 160ms var(--ease-apple), opacity 160ms ease, background-color 140ms ease, color 140ms ease;
 }
-.ind-undo-circle::after { content: ''; position: absolute; inset: -4px; }
+.ind-undo-circle::after { content: ''; position: absolute; inset: -3px; }
 .ind-undo-circle:hover:not(:disabled) {
   color: var(--ink);
   transform: translateY(calc(-50% - 1px));
@@ -438,15 +483,21 @@ html[data-theme="dark"] .ind-undo-circle:disabled { border-color: rgba(255, 255,
 .ind-key:active:not(:disabled),
 .ind-key.is-key-pressed:not(:disabled) { transform: scale(0.92) !important; }
 
+/* Calm Neutral Graphite Pass State (Never Destructive Red) */
 .ind-key.k-pass { color: var(--ink-secondary); }
 .ind-key.k-pass:hover:not(:disabled),
 .ind-key.k-pass.is-lit,
 .ind-key.k-pass.is-key-pressed {
-  background: var(--sig-red); color: #FFFFFF; border-color: transparent;
-  box-shadow: 0 8px 22px rgba(255, 59, 48, 0.24);
+  background: #3A3A3C; color: #FFFFFF; border-color: transparent;
+  box-shadow: 0 4px 14px rgba(29, 29, 31, 0.16);
+}
+html[data-theme="dark"] .ind-key.k-pass:hover:not(:disabled),
+html[data-theme="dark"] .ind-key.k-pass.is-lit,
+html[data-theme="dark"] .ind-key.k-pass.is-key-pressed {
+  background: #48484A; color: #FFFFFF;
 }
 
-/* Sole Primary Dark CTA: Monochrome at rest, Warm Amber bloom on hover/lit/click */
+/* Sole Positive Reward CTA: Monochrome at rest, Warm Amber bloom on hover/lit/click */
 .ind-key.k-like {
   background: var(--ink); color: var(--bg-elevated); border-color: transparent;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.10), 0 8px 20px rgba(0, 0, 0, 0.10);
@@ -455,7 +506,7 @@ html[data-theme="dark"] .ind-undo-circle:disabled { border-color: rgba(255, 255,
 .ind-key.k-like.is-lit,
 .ind-key.k-like.is-key-pressed {
   background: var(--sig-amber); color: #FFFFFF;
-  box-shadow: 0 8px 24px rgba(217, 119, 6, 0.34);
+  box-shadow: 0 8px 22px rgba(217, 119, 6, 0.30);
 }
 
 .undo-badge {
@@ -510,7 +561,7 @@ html[data-theme="dark"] .ind-undo-circle:disabled { border-color: rgba(255, 255,
   }
   .sc-header { padding: 18px 20px 0; }
   .sc-lyrics-stage { padding: 10px 20px 6px; }
-  .sc-prompt { font-size: 20px; -webkit-line-clamp: 4; }
+  .sc-prompt { font-size: 19px; -webkit-line-clamp: 4; }
   .sc-transport { padding: 6px 20px 16px; }
   .sc-wave-canvas { height: 42px; }
   .deck-controls { width: 100%; max-width: 440px; }
