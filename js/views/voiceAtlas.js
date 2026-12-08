@@ -12,7 +12,7 @@ export function createVoiceAtlas(store, callbacks) {
   const metaEl = document.getElementById('atlasMeta');
   const ctx = canvas?.getContext('2d');
 
-  // Offscreen static backdrop canvas: caches axes + all 10,000 dots -> 0.1ms GPU blit per frame!
+  // Offscreen static backdrop canvas: caches axes + all 10,000 luminous dots -> 0.1ms GPU blit!
   const baseCanvas = document.createElement('canvas');
   const baseCtx = baseCanvas.getContext('2d');
 
@@ -26,7 +26,6 @@ export function createVoiceAtlas(store, callbacks) {
   let baseDirty = true;
   let lastAudioLevel = 0;
 
-  // Smooth spring-lerped focus & tooltip coordinates
   let animFocusX = 0, animFocusY = 0, hasFocusPos = false;
   let tipX = 0, tipY = 0, tipTargetX = 0, tipTargetY = 0, tipVisible = false;
   let lastTipId = -1;
@@ -150,35 +149,45 @@ export function createVoiceAtlas(store, callbacks) {
     const starred = state.starSync.myStarred;
 
     // Batch 1: base points
-    baseCtx.fillStyle = dark ? 'rgba(244,245,247,0.34)' : 'rgba(17,17,19,0.28)';
+    baseCtx.fillStyle = dark ? 'rgba(244,245,247,0.32)' : 'rgba(17,17,19,0.26)';
     for (let k = 0; k < n; k++) {
       const id = ids[k];
       if (columns.cr[id] >= 85 || starred.has(id)) continue;
       const x = PAD.left + columns.x[id] * plotW;
       const y = PAD.top + (1 - columns.y[id]) * plotH;
-      baseCtx.fillRect(x - 1.5, y - 1.5, 3, 3);
+      baseCtx.fillRect(x - 1.4, y - 1.4, 2.8, 2.8);
     }
-    // Batch 2: high clone-recommendation (cr >= 85)
-    baseCtx.fillStyle = 'rgba(16,185,129,0.72)';
+    // Batch 2: high clone-recommendation (cr >= 85) with subtle emerald glow
+    baseCtx.fillStyle = 'rgba(16,185,129,0.16)';
     for (let k = 0; k < n; k++) {
       const id = ids[k];
       if (columns.cr[id] < 85 || starred.has(id)) continue;
       const x = PAD.left + columns.x[id] * plotW;
       const y = PAD.top + (1 - columns.y[id]) * plotH;
-      baseCtx.fillRect(x - 2, y - 2, 4, 4);
+      baseCtx.fillRect(x - 4, y - 4, 8, 8);
     }
-    // Batch 3: starred points
-    baseCtx.fillStyle = '#F59E0B';
+    baseCtx.fillStyle = '#10B981';
+    for (let k = 0; k < n; k++) {
+      const id = ids[k];
+      if (columns.cr[id] < 85 || starred.has(id)) continue;
+      const x = PAD.left + columns.x[id] * plotW;
+      const y = PAD.top + (1 - columns.y[id]) * plotH;
+      baseCtx.fillRect(x - 1.9, y - 1.9, 3.8, 3.8);
+    }
+    // Batch 3: starred points with luminous amber ring
     for (const id of starred) {
       if (id >= columns.x.length) continue;
       const x = PAD.left + columns.x[id] * plotW;
       const y = PAD.top + (1 - columns.y[id]) * plotH;
+      baseCtx.fillStyle = 'rgba(245, 158, 11, 0.24)';
+      baseCtx.beginPath(); baseCtx.arc(x, y, 7.5, 0, Math.PI * 2); baseCtx.fill();
+      baseCtx.fillStyle = '#F59E0B';
       baseCtx.beginPath(); baseCtx.arc(x, y, 4.2, 0, Math.PI * 2); baseCtx.fill();
     }
 
     baseCtx.restore();
     if (metaEl) {
-      metaEl.textContent = `${n.toLocaleString()} 条声线 · 筛选 ${state.lastFilterMs.toFixed(2)}ms · 绿点=高复刻分(≥85) · 悬停自动预热 Range`;
+      metaEl.textContent = `${n.toLocaleString()} 条声线 · 筛选 ${state.lastFilterMs.toFixed(2)}ms · 绿点=高复刻分(≥85) · 悬停预热 Range`;
     }
   }
 
@@ -188,7 +197,6 @@ export function createVoiceAtlas(store, callbacks) {
 
     if (baseDirty) renderBaseLayer();
 
-    // 0.1ms GPU blit of cached static 10,000-point backdrop
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(baseCanvas, 0, 0);
@@ -211,9 +219,19 @@ export function createVoiceAtlas(store, callbacks) {
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      // Luminous radial spotlight around active voice
+      const spot = ctx.createRadialGradient(animFocusX, animFocusY, 4, animFocusX, animFocusY, 72);
+      spot.addColorStop(0, 'rgba(255, 77, 0, 0.22)');
+      spot.addColorStop(1, 'rgba(255, 77, 0, 0)');
+      ctx.fillStyle = spot;
+      ctx.beginPath();
+      ctx.arc(animFocusX, animFocusY, 72, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Top-16 Constellation energy rays
       const neighbors = getNeighbors(focusId);
-      ctx.strokeStyle = 'rgba(255, 77, 0, 0.36)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255, 77, 0, 0.42)';
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
       for (let i = 0; i < neighbors.length; i++) {
         const nid = neighbors[i];
@@ -227,20 +245,25 @@ export function createVoiceAtlas(store, callbacks) {
       for (let i = 0; i < neighbors.length; i++) {
         const nid = neighbors[i];
         const [nx, ny] = toScreen(columns.x[nid], columns.y[nid]);
-        ctx.beginPath(); ctx.arc(nx, ny, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(nx, ny, 3.2, 0, Math.PI * 2); ctx.fill();
       }
 
-      // Live audio-reactive breathing ring when playing
-      if (state.playingId === focusId && lastAudioLevel > 0.02) {
-        ctx.strokeStyle = `rgba(255, 77, 0, ${(0.22 + lastAudioLevel * 0.45).toFixed(3)})`;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(animFocusX, animFocusY, 8 + lastAudioLevel * 14, 0, Math.PI * 2);
-        ctx.stroke();
-      }
+      // Dual concentric radar pulse rings
+      const pulse = state.playingId === focusId ? lastAudioLevel : 0.16;
+      ctx.strokeStyle = `rgba(255, 77, 0, ${(0.28 + pulse * 0.45).toFixed(3)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(animFocusX, animFocusY, 10 + pulse * 14, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(255, 77, 0, ${(0.14 + pulse * 0.22).toFixed(3)})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(animFocusX, animFocusY, 18 + pulse * 24, 0, Math.PI * 2);
+      ctx.stroke();
 
       ctx.fillStyle = '#FF4D00';
-      ctx.beginPath(); ctx.arc(animFocusX, animFocusY, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(animFocusX, animFocusY, 6.2, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = dark ? '#111113' : '#FFFFFF';
       ctx.lineWidth = 2;
       ctx.stroke();
@@ -249,7 +272,6 @@ export function createVoiceAtlas(store, callbacks) {
       hasFocusPos = false;
     }
 
-    // Smooth GPU translate3d tooltip follow
     if (tip && tipVisible) {
       tipX += (tipTargetX - tipX) * 0.36;
       tipY += (tipTargetY - tipY) * 0.36;
@@ -290,8 +312,8 @@ export function createVoiceAtlas(store, callbacks) {
     if (tip) {
       if (hit >= 0) {
         const it = state.dataset.items[hit];
-        tipTargetX = Math.min(width - 230, Math.max(12, clientX - stageRect.left + 14));
-        tipTargetY = Math.max(12, clientY - stageRect.top - 54);
+        tipTargetX = Math.min(width - 238, Math.max(12, clientX - stageRect.left + 14));
+        tipTargetY = Math.max(12, clientY - stageRect.top - 68);
         if (!tipVisible) {
           tipX = tipTargetX;
           tipY = tipTargetY;
@@ -300,7 +322,14 @@ export function createVoiceAtlas(store, callbacks) {
         }
         if (lastTipId !== hit) {
           lastTipId = hit;
-          tip.innerHTML = `<div class="at-title">#${it.code} ${it.title}</div><div class="at-meta">F0 ${it.f0}Hz · DYN ${it.dyn} · CR ${it.cr} · MOS ${it.mos}</div>`;
+          tip.innerHTML = `
+            <div class="at-title">#${it.code} ${it.title}</div>
+            <div class="at-meta">F0 ${it.f0}Hz · DYN ${it.dyn} · CR ${it.cr} · MOS ${it.mos}</div>
+            <div class="at-bars">
+              <span class="at-bar" title="表现力"><i style="width:${Math.min(100, it.dyn)}%"></i></span>
+              <span class="at-bar cr" title="复刻分"><i style="width:${Math.min(100, it.cr)}%"></i></span>
+            </div>
+          `;
         }
         tip.style.transform = `translate3d(${tipX.toFixed(1)}px, ${tipY.toFixed(1)}px, 0)`;
         scheduleDraw(false);

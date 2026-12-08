@@ -12,7 +12,7 @@ function fmtSec(ms, ratio) {
   return `${sec.padStart(4, '0')}s`;
 }
 
-// Precompute 64-bar normalized amplitudes once per item (zero Math.sin() in 60/120fps loop)
+// Precompute 64-bar normalized amplitudes once per item (zero Math.sin() in 120fps loop)
 const waveProfileCache = new WeakMap();
 function getWaveProfile(item) {
   let profile = waveProfileCache.get(item);
@@ -28,7 +28,7 @@ function getWaveProfile(item) {
     const interp = baseBars[idx0] * (1 - frac) + baseBars[idx1] * frac;
     const ripple = 0.82 + 0.18 * Math.sin(i * 1.37 + item.id * 0.43);
     const edgeTaper = 0.65 + 0.35 * Math.sin((i / (WAVE_COUNT - 1)) * Math.PI);
-    profile[i] = clamp((interp / 100) * ripple * edgeTaper, 0.12, 0.96);
+    profile[i] = clamp((interp / 100) * ripple * edgeTaper, 0.14, 0.96);
   }
   waveProfileCache.set(item, profile);
   return profile;
@@ -37,7 +37,7 @@ function getWaveProfile(item) {
 function measureCanvas(canvas) {
   const rect = canvas.getBoundingClientRect();
   const cssW = Math.max(120, rect.width || 360);
-  const cssH = Math.max(40, rect.height || 64);
+  const cssH = Math.max(44, rect.height || 74);
   const dpr = window.devicePixelRatio || 1;
   const w = Math.round(cssW * dpr);
   const h = Math.round(cssH * dpr);
@@ -49,7 +49,7 @@ function measureCanvas(canvas) {
   return canvas._dim;
 }
 
-function drawWaveCanvas(canvas, item, progress = 0) {
+function drawWaveCanvas(canvas, item, progress = 0, bins = null, level = 0) {
   if (!canvas || !item) return;
   const dim = canvas._dim || measureCanvas(canvas);
   const { w, h, dpr } = dim;
@@ -59,36 +59,67 @@ function drawWaveCanvas(canvas, item, progress = 0) {
   ctx.clearRect(0, 0, w, h);
 
   const step = w / WAVE_COUNT;
-  const barW = Math.max(1.5 * dpr, step * 0.56);
+  const barW = Math.max(1.8 * dpr, step * 0.54);
   const barOffset = (step - barW) * 0.5;
   const midY = h * 0.5;
   const playedIdx = progress > 0 ? Math.floor(progress * WAVE_COUNT) : -1;
   const profile = getWaveProfile(item);
+  const hasBins = Boolean(bins && bins.length > 0 && progress > 0);
 
   // Center baseline hair-rule
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
   ctx.fillRect(0, midY - 0.5 * dpr, w, 1 * dpr);
 
-  // Batch unplayed & played fills (2 fillStyle switches total instead of 64)
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+  // Unplayed waveform bars
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
   for (let i = playedIdx + 1; i < WAVE_COUNT; i++) {
-    const barH = Math.max(4 * dpr, profile[i] * h * 0.84);
+    let amp = profile[i];
+    if (hasBins) {
+      const dist = i - playedIdx;
+      if (dist <= 6) {
+        const fft = bins[(i * 2) % Math.min(32, bins.length)] / 255;
+        amp = clamp(amp * (0.9 + fft * 0.28 * (1 - dist / 7)), 0.14, 0.98);
+      }
+    }
+    const barH = Math.max(4 * dpr, amp * h * 0.84);
     ctx.fillRect(i * step + barOffset, midY - barH * 0.5, barW, barH);
   }
+
+  // Played waveform bars with luminous white-to-orange energy near playhead
   if (playedIdx >= 0) {
-    ctx.fillStyle = '#FFFFFF';
     const maxI = Math.min(WAVE_COUNT - 1, playedIdx);
-    for (let i = 0; i <= maxI; i++) {
+    const tailStart = Math.max(0, maxI - 7);
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    for (let i = 0; i < tailStart; i++) {
       const barH = Math.max(4 * dpr, profile[i] * h * 0.84);
+      ctx.fillRect(i * step + barOffset, midY - barH * 0.5, barW, barH);
+    }
+
+    // Active orange-white tip bars dance live with FFT spectrum
+    for (let i = tailStart; i <= maxI; i++) {
+      let amp = profile[i];
+      if (hasBins) {
+        const fft = bins[(i * 2) % Math.min(32, bins.length)] / 255;
+        amp = clamp(amp * (0.78 + fft * 0.52 + level * 0.18), 0.16, 0.98);
+      }
+      const heat = (i - tailStart + 1) / Math.max(1, maxI - tailStart + 1);
+      ctx.fillStyle = heat > 0.58 ? '#FF5A14' : '#FFB088';
+      const barH = Math.max(5 * dpr, amp * h * 0.88);
       ctx.fillRect(i * step + barOffset, midY - barH * 0.5, barW, barH);
     }
   }
 
-  // Signal Orange Playhead Needle
+  // Signal Orange Playhead Needle + Luminous Tip Dot
   if (progress > 0) {
-    const px = clamp(w * progress, 0, w - 1.5 * dpr);
+    const px = clamp(w * progress, 0, w - 2 * dpr);
+    ctx.fillStyle = 'rgba(255, 77, 0, 0.28)';
+    ctx.fillRect(px - 2.5 * dpr, 0, 6.5 * dpr, h);
     ctx.fillStyle = '#FF4D00';
-    ctx.fillRect(px, 0, 1.5 * dpr, h);
+    ctx.fillRect(px, 0, 1.8 * dpr, h);
+    ctx.beginPath();
+    ctx.arc(px + 0.9 * dpr, 3.2 * dpr, 2.8 * dpr, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 
@@ -108,7 +139,6 @@ export function createSwipeDeck(store, callbacks) {
   let activeSpringRaf = null;
   let flyingAnimations = new Set();
 
-  // ResizeObserver keeps top card canvas cached dimensions exact without per-frame getBoundingClientRect()
   const canvasRO = typeof ResizeObserver !== 'undefined'
     ? new ResizeObserver((entries) => {
         for (const entry of entries) {
@@ -132,7 +162,10 @@ export function createSwipeDeck(store, callbacks) {
     cancelLoopTimer();
     cancelActiveSpring();
     resetDockFeedback();
-    if (deckStage) deckStage.removeAttribute('data-glow');
+    if (deckStage) {
+      deckStage.removeAttribute('data-glow');
+      deckStage.style.setProperty('--stage-pulse', '0');
+    }
   }
 
   function getDeckItem(offset) {
@@ -194,7 +227,6 @@ export function createSwipeDeck(store, callbacks) {
     preloadUpcoming();
   }
 
-  // Breathing Loop (600ms pause) OR Hands-Free Radio Auto-Advance on natural audio end
   audioEngine.onEnded((endedId) => {
     if (state.viewMode !== 'swipe' || userPausedManually) return;
     const cur = getDeckItem(0);
@@ -220,18 +252,23 @@ export function createSwipeDeck(store, callbacks) {
   function buildCardElement(item, depth) {
     const dimText = DIM_SHORT[state.dimension] || '按题材';
     const card = document.createElement('div');
-    card.className = `swipe-card depth-${depth}`;
-    card.dataset.id = String(item.id);
     const isPlaying = state.playingId === item.id;
+    card.className = `swipe-card depth-${depth}${isPlaying ? ' is-playing-card' : ''}`;
+    card.dataset.id = String(item.id);
     const isStarred = state.starSync.myStarred.has(item.id);
     const sc = state.starSync.starCounts[item.id] || 0;
     const awaiting = depth === 0 && !state.audioUnlocked && !isPlaying;
     const qcDot = item.dnsmos >= 4.0 ? '<span class="sc-qc-dot" title="高音质 QC (DNSMOS >= 4.0)"></span>' : '';
+    const hiCr = item.cr >= 85;
 
     card.innerHTML = `
       <div class="sc-spec-band">
-        <span>SPECIMEN #${item.code} / ${state.filteredCount.toLocaleString()} · 24kHz</span>
-        <span>${qcDot}DNSMOS ${item.dnsmos}</span>
+        <span class="sc-spec-id"><span class="sc-live-led"></span>#${item.code}</span>
+        <span class="sc-spec-metrics">
+          <span class="sc-metric-pill" title="基频 F0">${item.f0}Hz</span>
+          <span class="sc-metric-pill ${hiCr ? 'is-hi-cr' : ''}" title="声音复刻推荐分">CR ${item.cr}</span>
+          <span>${qcDot}MOS ${item.dnsmos}</span>
+        </span>
       </div>
       <div class="sc-progress-track"><div class="sc-progress-fill"></div></div>
       <div class="swipe-stamp stamp-like">[ ★ STARRED ]</div>
@@ -315,7 +352,6 @@ export function createSwipeDeck(store, callbacks) {
     deckStack.innerHTML = '<div class="swipe-card depth-0" style="align-items:center;justify-content:center;cursor:default;"><div style="font-family:var(--font-mono);color:rgba(255,255,255,0.65);">已划完当前筛选池全部音频</div></div>';
   }
 
-  // Spring-driven velocity-preserving fly-out animation (120fps native, zero CSS jank)
   function animateFlyOut(card, startX, startY, startRot, vxPxPerSec, vyPxPerSec, grabSign) {
     if (!card || prefersReducedMotion()) {
       cleanupCard(card);
@@ -335,7 +371,6 @@ export function createSwipeDeck(store, callbacks) {
       const dt = Math.min(0.032, Math.max(0.001, (now - lastT) / 1000));
       lastT = now;
 
-      // Subtle outward acceleration + gravity arc for tactile physical throw feel
       const dir = vx >= 0 ? 1 : -1;
       vx += dir * 2400 * dt;
       vy += 420 * dt;
@@ -358,7 +393,6 @@ export function createSwipeDeck(store, callbacks) {
     requestAnimationFrame(step);
   }
 
-  // Zero-Latency, Zero-Flash In-Place DOM Promotion
   function promoteStackInPlace() {
     const next1 = deckStack.querySelector('.swipe-card.depth-1');
     const next2 = deckStack.querySelector('.swipe-card.depth-2');
@@ -392,7 +426,6 @@ export function createSwipeDeck(store, callbacks) {
     }
   }
 
-  // Zero-Lock Interruptible Swipe Commit with real velocity handoff
   function commitSwipe(direction, physics = null) {
     if (state.viewMode !== 'swipe') return;
     const item = getDeckItem(0);
@@ -433,7 +466,7 @@ export function createSwipeDeck(store, callbacks) {
         const stamp = direction === 'like' ? topCard._refs?.likeStamp : topCard._refs?.passStamp;
         if (stamp) stamp.style.opacity = '1';
       }
-      topCard.classList.remove('depth-0', 'is-dragging', 'is-nudging');
+      topCard.classList.remove('depth-0', 'is-dragging', 'is-nudging', 'is-playing-card');
       topCard.style.transition = 'none';
       topCard.style.pointerEvents = 'none';
       topCard.style.zIndex = '5';
@@ -442,7 +475,6 @@ export function createSwipeDeck(store, callbacks) {
       const dy = physics?.dy ?? 0;
       const grabSign = physics?.grabSign ?? 1;
       const rot = dx * 0.04 * grabSign;
-      // Convert px/ms to px/s with energetic minimum launch velocity
       const minVx = direction === 'like' ? 1450 : -1450;
       const rawVx = (physics?.vx ?? 0) * 1000;
       const vx = direction === 'like' ? Math.max(minVx, rawVx) : Math.min(minVx, rawVx);
@@ -457,7 +489,6 @@ export function createSwipeDeck(store, callbacks) {
     playTopCard();
   }
 
-  // Zero-Flash Symmetric In-Place Undo Demotion with real Spring Fly-In!
   function undoSwipe() {
     if (state.viewMode !== 'swipe' || state.deckHistory.length === 0) return;
     cancelLoopTimer();
@@ -488,7 +519,7 @@ export function createSwipeDeck(store, callbacks) {
     if (old1) { old1.classList.remove('depth-1'); old1.classList.add('depth-2'); }
     if (old0) {
       if (!old0.dataset.id) cleanupCard(old0);
-      else { old0.classList.remove('depth-0'); old0.classList.add('depth-1'); }
+      else { old0.classList.remove('depth-0', 'is-playing-card'); old0.classList.add('depth-1'); }
     }
 
     const restored = buildCardElement(item, 0);
@@ -601,7 +632,6 @@ export function createSwipeDeck(store, callbacks) {
           deckStage?.setAttribute('data-glow', nextDetent);
           const popEl = nextDetent === 'like' ? r.likeStamp : nextDetent === 'pass' ? r.passStamp : r.simStamp;
           popEl.classList.remove('detent-pop');
-          // Avoid synchronous offsetHeight reflow: trigger on next frame
           requestAnimationFrame(() => popEl.classList.add('detent-pop'));
         } else {
           deckStage?.removeAttribute('data-glow');
@@ -611,13 +641,13 @@ export function createSwipeDeck(store, callbacks) {
       const p = Math.min(1, Math.hypot(dx, Math.min(0, dy)) / threshX);
       if (cachedNext1) {
         cachedNext1.style.transition = 'none';
-        cachedNext1.style.transform = `translate3d(0, ${(14 * (1 - p)).toFixed(2)}px, 0) scale(${(0.96 + 0.04 * p).toFixed(4)})`;
-        cachedNext1.style.opacity = (0.78 + 0.22 * p).toFixed(3);
+        cachedNext1.style.transform = `translate3d(0, ${(14 * (1 - p)).toFixed(2)}px, 0) scale(${(0.955 + 0.045 * p).toFixed(4)})`;
+        cachedNext1.style.opacity = (0.76 + 0.24 * p).toFixed(3);
       }
       if (cachedNext2) {
         cachedNext2.style.transition = 'none';
-        cachedNext2.style.transform = `translate3d(0, ${(26 - 12 * p).toFixed(2)}px, 0) scale(${(0.92 + 0.04 * p).toFixed(4)})`;
-        cachedNext2.style.opacity = (0.44 + 0.34 * p).toFixed(3);
+        cachedNext2.style.transform = `translate3d(0, ${(26 - 12 * p).toFixed(2)}px, 0) scale(${(0.91 + 0.045 * p).toFixed(4)})`;
+        cachedNext2.style.opacity = (0.42 + 0.34 * p).toFixed(3);
       }
     };
 
@@ -647,19 +677,18 @@ export function createSwipeDeck(store, callbacks) {
       const tick = (now) => {
         const dt = Math.min(0.032, Math.max(0.001, (now - lastT) / 1000));
         lastT = now;
-        // Crisp underdamped tactile spring (stiffness 420, damping 28)
         [curX, vx] = stepSpring(curX, vx, 0, dt, 420, 28);
         [curY, vy] = stepSpring(curY, vy, 0, dt, 420, 28);
 
         card.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(2)}px, 0) rotate(${(curX * 0.04 * grabSign).toFixed(2)}deg)`;
         const p = Math.min(1, Math.hypot(curX, Math.min(0, curY)) / threshX);
         if (n1) {
-          n1.style.transform = `translate3d(0, ${(14 * (1 - p)).toFixed(2)}px, 0) scale(${(0.96 + 0.04 * p).toFixed(4)})`;
-          n1.style.opacity = (0.78 + 0.22 * p).toFixed(3);
+          n1.style.transform = `translate3d(0, ${(14 * (1 - p)).toFixed(2)}px, 0) scale(${(0.955 + 0.045 * p).toFixed(4)})`;
+          n1.style.opacity = (0.76 + 0.24 * p).toFixed(3);
         }
         if (n2) {
-          n2.style.transform = `translate3d(0, ${(26 - 12 * p).toFixed(2)}px, 0) scale(${(0.92 + 0.04 * p).toFixed(4)})`;
-          n2.style.opacity = (0.44 + 0.34 * p).toFixed(3);
+          n2.style.transform = `translate3d(0, ${(26 - 12 * p).toFixed(2)}px, 0) scale(${(0.91 + 0.045 * p).toFixed(4)})`;
+          n2.style.opacity = (0.42 + 0.34 * p).toFixed(3);
         }
 
         if (Math.abs(curX) < 0.3 && Math.abs(curY) < 0.3 && Math.abs(vx) < 2 && Math.abs(vy) < 2) {
@@ -822,8 +851,8 @@ export function createSwipeDeck(store, callbacks) {
     preloadUpcoming();
   }
 
-  // Zero-Reflow 120fps Audio Sync: zero querySelector, zero innerHTML churn, zero getBoundingClientRect!
-  function syncAudio({ playingId, progress, level }) {
+  // Zero-Reflow 120fps Live Audio-Reactive Sync (Spectrum + Stage Spotlight + GPU Halo)
+  function syncAudio({ playingId, progress, level, bins }) {
     if (state.viewMode !== 'swipe') return;
     const topCard = topCardRef || deckStack.querySelector('.swipe-card.depth-0');
     const r = topCard?._refs;
@@ -832,18 +861,25 @@ export function createSwipeDeck(store, callbacks) {
 
     if (r.lastActive !== active) {
       r.lastActive = active;
+      topCard.classList.toggle('is-playing-card', active);
       if (r.playIcon) r.playIcon.innerHTML = active ? STOP_SVG : PLAY_SVG;
       if (active) {
         r.playBtn?.classList.remove('is-awaiting');
         r.unlockTip?.classList.add('hidden');
+      } else if (deckStage) {
+        deckStage.style.setProperty('--stage-pulse', '0');
       }
+    }
+
+    if (active && deckStage) {
+      deckStage.style.setProperty('--stage-pulse', level.toFixed(3));
     }
 
     if (r.playHalo) {
       if (active) {
-        const s = (1 + level * 0.42).toFixed(3);
+        const s = (1 + level * 0.5).toFixed(3);
         r.playHalo.style.transform = `scale(${s})`;
-        r.playHalo.style.opacity = (0.18 + level * 0.48).toFixed(3);
+        r.playHalo.style.opacity = (0.24 + level * 0.56).toFixed(3);
       } else if (r.lastProgress !== 0) {
         r.playHalo.style.transform = 'scale(1)';
         r.playHalo.style.opacity = '0';
@@ -866,7 +902,7 @@ export function createSwipeDeck(store, callbacks) {
     }
 
     if (r.waveCanvas) {
-      drawWaveCanvas(r.waveCanvas, r.item, p);
+      drawWaveCanvas(r.waveCanvas, r.item, p, active ? bins : null, active ? level : 0);
     }
   }
 

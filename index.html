@@ -16,7 +16,7 @@
 <body>
   <header class="topbar" role="banner">
     <div class="nav-left">
-      <div class="brand" id="btnResetAll" title="重置全部筛选并返回顶部">DIA<span>/10K</span></div>
+      <div class="brand" id="btnResetAll" title="重置全部筛选并返回顶部"><i class="brand-dot" aria-hidden="true"></i>DIA<span>/10K</span></div>
       <div class="seg-control" role="tablist" aria-label="视图模式">
         <button id="viewSwipe" class="seg-item active" type="button" role="tab" aria-selected="true">划卡</button>
         <button id="viewGrid" class="seg-item" type="button" role="tab" aria-selected="false">索引</button>
@@ -140,6 +140,8 @@
   <div class="app-main" id="appMain">
     <!-- Braun / TE Industrial Audio Specimen Swipe Deck -->
     <section class="deck-stage" id="deckStage" aria-label="划卡筛选模式">
+      <div class="stage-hud stage-hud-tl" aria-hidden="true"><span class="stage-hud-dot"></span>DIA · 24KHZ · AUDIO SPECIMEN ENGINE</div>
+      <div class="stage-hud stage-hud-tr" aria-hidden="true">← PASS · STAR → · ↑ CLUSTER</div>
       <div class="deck-stack" id="deckStack"></div>
       <div class="deck-controls" aria-label="划卡物理键位">
         <button id="btnDeckUndo" class="ind-key sm k-undo" type="button" title="撤回上一条 (Z)" aria-label="撤回">
@@ -172,7 +174,7 @@
       <div class="empty-state" id="emptyState" style="display:none;">0 MATCHES</div>
     </main>
 
-    <!-- 60fps Canvas 2D 声线星图（F0 × 表现力 + O(1) Top-16 连线） -->
+    <!-- 120fps Canvas 2D 声线星图（F0 × 表现力 + O(1) Top-16 连线） -->
     <section class="atlas-stage" id="atlasStage" style="display:none;" aria-label="声线星图视图">
       <canvas id="atlasCanvas"></canvas>
       <div class="atlas-meta" id="atlasMeta"></div>
@@ -203,7 +205,7 @@
       <div class="drawer-list" id="drawerList"></div>
     </aside>
 
-    <!-- 独立悬浮 Mini Transport Bar（彻底从顶栏剥离，绝不截断/撑爆顶栏） -->
+    <!-- 独立悬浮 Mini Transport Bar -->
     <div class="mini-transport" id="miniTransport" aria-live="polite">
       <span class="mt-dot"></span>
       <span class="mt-title" id="statPlayingTitle"></span>

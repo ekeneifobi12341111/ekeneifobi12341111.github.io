@@ -3,6 +3,7 @@
   position: absolute; top: 0; right: 0; bottom: 0;
   width: var(--drawer-w); background: var(--bg);
   border-left: 1px solid var(--line); z-index: 40;
+  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.12);
   display: flex; flex-direction: column;
   transform: translate3d(100%, 0, 0);
   will-change: transform;
@@ -12,30 +13,31 @@
 .drawer.open { transform: translate3d(0, 0, 0); }
 
 .drawer-head-info {
-  padding: 14px 18px 12px;
+  padding: 15px 18px 13px;
   background: var(--surface); color: var(--ink);
   border-bottom: 1px solid var(--line);
-  flex-shrink: 0; display: flex; flex-direction: column; gap: 5px;
+  flex-shrink: 0; display: flex; flex-direction: column; gap: 6px;
 }
 .stage-top { display: flex; align-items: center; justify-content: space-between; font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-muted); }
 .stage-actions { display: flex; gap: 12px; }
 .stage-top button { background: none; border: none; color: inherit; font-family: var(--font-mono); font-size: 10.5px; cursor: pointer; padding: 0; }
-.stage-top button:hover { color: var(--ink); text-decoration: underline; }
-.stage-title { font-size: 17px; font-weight: 700; line-height: 1.28; }
+.stage-top button:hover { color: var(--sig-orange); text-decoration: underline; }
+.stage-title { font-size: 17.5px; font-weight: 700; line-height: 1.26; letter-spacing: -0.015em; }
 .stage-meta { display: flex; flex-wrap: wrap; gap: 8px; font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-muted); }
-.stage-now-playing { font-family: var(--font-mono); font-size: 10.5px; color: var(--sig-orange); margin-top: 2px; }
+.stage-now-playing { font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; color: var(--sig-orange); margin-top: 2px; }
 
 .drawer-wave-track {
-  position: relative; height: 64px;
-  background: var(--card-bg); border-bottom: 1px solid var(--line);
+  position: relative; height: 68px;
+  background: linear-gradient(180deg, var(--card-surface-top) 0%, var(--card-surface-bot) 100%);
+  border-bottom: 1px solid var(--line);
   flex-shrink: 0; cursor: ew-resize; touch-action: none;
 }
 #kineticCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .drawer-scrub-tip {
   position: absolute; top: 5px; left: 0; transform: translateX(-50%);
   background: var(--sig-orange); color: #FFFFFF;
-  padding: 1px 6px; border-radius: 2px;
-  font-family: var(--font-mono); font-size: 10px;
+  padding: 1px 7px; border-radius: 3px;
+  font-family: var(--font-mono); font-size: 10px; font-weight: 600;
   opacity: 0; pointer-events: none; white-space: nowrap; z-index: 4;
   transition: opacity 120ms ease;
 }
@@ -51,7 +53,8 @@
   display: flex; flex-direction: column; gap: 6px; position: relative; cursor: pointer;
   transition: background-color 110ms ease, color 110ms ease;
 }
-.d-item.is-anchor-row { background: var(--tile-light); }
+.d-item:hover { background: var(--hover-bg); }
+.d-item.is-anchor-row { background: var(--tile-light); border-left: 3px solid var(--sig-orange); padding-left: 13px; }
 .d-item.is-playing-row { background: var(--tile-dark); color: var(--bg); }
 .d-item-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .d-item-name { font-size: 13px; font-weight: 600; }
@@ -67,7 +70,7 @@
 .d-actions-primary, .d-actions-tools { display: inline-flex; align-items: center; gap: 6px; }
 .d-btn {
   height: 24px; padding: 0 7px;
-  border: 1px solid var(--frame); border-radius: 3px;
+  border: 1px solid var(--frame); border-radius: 4px;
   background: transparent; color: inherit;
   font-family: var(--font-mono); font-size: 10.5px;
   cursor: pointer; white-space: nowrap;
